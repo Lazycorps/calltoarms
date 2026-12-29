@@ -1,4 +1,4 @@
-import type { Platform } from "../../shared/types/api";
+import type { LinkedPlatform } from "../../shared/types/api";
 
 export interface PlatformProfile {
   externalId: string;
@@ -6,25 +6,67 @@ export interface PlatformProfile {
   avatarUrl: string | null;
   profileUrl: string | null;
   /** Jeu lancé en ce moment, si la plateforme le montre */
-  playing: { externalId: string; name: string } | null;
+  playing: PlatformTitle | null;
 }
 
-export interface PlatformGame {
+/** Ce qui permet de retrouver la fiche d'un jeu */
+export interface PlatformTitle {
   externalId: string;
   name: string;
+  /** Identifiant du magasin connu d'IGDB, s'il diffère de `externalId` */
+  storeId?: string | null;
+  coverUrl?: string | null;
+}
+
+export interface PlatformGame extends PlatformTitle {
   playtimeMinutes: number;
   recentMinutes: number;
   lastPlayedAt: Date | null;
+  /** false : la plateforme ne donne pas le détail des succès de ce jeu */
+  achievements?: boolean;
+}
+
+export interface PlatformAchievement {
+  key: string;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  hidden: boolean;
+  /** Part des joueurs qui l'ont obtenu, en pourcentage */
+  rarity: number | null;
+  points: number | null;
+}
+
+export interface PlatformProgress {
+  /** Liste complète, seulement si elle a été demandée */
+  definitions: PlatformAchievement[] | null;
+  unlocked: { key: string; at: Date | null }[];
+}
+
+/** Compte à lire, avec son autorisation si la plateforme en exige une */
+export interface PlatformAccess {
+  externalId: string;
+  authorization?: string;
 }
 
 /** Contrat commun à toutes les plateformes : un connecteur en panne n'affecte pas les autres */
 export interface PlatformConnector {
-  platform: Platform;
-  /** Profils publics ; un identifiant illisible est absent du résultat */
-  fetchProfiles(externalIds: string[]): Promise<PlatformProfile[]>;
+  platform: LinkedPlatform;
+  /** false : clés absentes, la plateforme n'est pas proposée */
+  configured(): boolean;
   /** Bibliothèque ; null si le joueur ne la rend pas publique */
-  fetchLibrary(externalId: string): Promise<PlatformGame[] | null>;
+  fetchLibrary(access: PlatformAccess): Promise<PlatformGame[] | null>;
+  /** Succès d'un jeu ; null si le joueur ne les rend pas publics */
+  fetchAchievements(
+    access: PlatformAccess,
+    externalId: string,
+    withDefinitions: boolean,
+  ): Promise<PlatformProgress | null>;
+  /** Jeux dont les succès sont lus d'affilée, puis pause en secondes avant la suite */
+  achievementBatch: { size: number; pauseSeconds: number };
 }
 
 /** Quota atteint ou plateforme saturée : réessayer plus tard */
 export class PlatformBusyError extends Error {}
+/** Autorisation expirée ou révoquée : le joueur doit se reconnecter */
+export class PlatformAuthError extends Error {}

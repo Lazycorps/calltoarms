@@ -1,3 +1,5 @@
+import type { LinkedPlatform } from "../../shared/types/api";
+
 /**
  * Catalogue IGDB. Gratuit pour un usage non commercial, 4 requêtes par seconde :
  * web et worker se partagent la limite, d'où une requête toutes les 500 ms par processus.
@@ -107,24 +109,58 @@ export async function fetchIgdbGames(ids: number[]): Promise<IgdbGame[]> {
   return games;
 }
 
-/** Identifiant IGDB de chaque application Steam reconnue */
-export async function matchSteamApps(appIds: string[]): Promise<Map<string, number>> {
+/** Numéros IGDB des magasins (external_game_sources) et des consoles (platforms) */
+const STORES: Record<LinkedPlatform, number> = { steam: 1, xbox: 11, playstation: 36 };
+const DEVICES: Partial<Record<LinkedPlatform, string>> = {
+  xbox: "6,11,12,49,169",
+  playstation: "7,8,9,38,46,48,167",
+};
+
+/** Identifiant IGDB de chaque jeu reconnu d'après son magasin */
+export async function matchStore(
+  platform: LinkedPlatform,
+  storeIds: string[],
+): Promise<Map<string, number>> {
   const matches = new Map<string, number>();
-  for (let i = 0; i < appIds.length; i += 400) {
-    const uids = appIds.slice(i, i + 400).filter((id) => /^\d+$/.test(id));
+  const valid = storeIds.filter((id) => /^\w{1,40}$/.test(id));
+  for (let i = 0; i < valid.length; i += 400) {
     const rows = await query<{ uid: string; game: number }>(
       "external_games",
-      `fields uid,game; where external_game_source = 1 & uid = (${uids.map((id) => `"${id}"`).join(",")}); limit 500;`,
+      `fields uid,game; where external_game_source = ${STORES[platform]} & uid = (${valid
+        .slice(i, i + 400)
+        .map((id) => `"${id}"`)
+        .join(",")}); limit 500;`,
     );
     for (const row of rows) if (!matches.has(row.uid)) matches.set(row.uid, row.game);
   }
   return matches;
 }
 
-/**
- * Jeux les plus joués : 3 = « Playing » sur IGDB, 5 = pic de joueurs Steam sur 24 h.
- * Numéros à contrôler avec /popularity_types une fois les vraies clés en place.
- */
+/** Jeux portant exactement ces noms, sortis sur les consoles de cette plateforme */
+export async function searchExactNames(
+  platform: LinkedPlatform,
+  names: string[],
+): Promise<IgdbGame[]> {
+  const games: IgdbGame[] = [];
+  const safe = names.map((name) => name.replaceAll(/["\\;*]/g, " ").trim()).filter(Boolean);
+  for (let i = 0; i < safe.length; i += 20) {
+    const any = safe
+      .slice(i, i + 20)
+      .map((name) => `name ~ "${name}"`)
+      .join(" | ");
+    games.push(
+      ...(await query<IgdbGame>(
+        "games",
+        `fields ${GAME_FIELDS}; where (${any}) & version_parent = null${
+          DEVICES[platform] ? ` & platforms = (${DEVICES[platform]})` : ""
+        }; limit 500;`,
+      )),
+    );
+  }
+  return games;
+}
+
+/** Jeux les plus joués : 3 = « Playing » sur IGDB, 5 = pic de joueurs Steam sur 24 h */
 const POPULARITY_TYPES = [3, 5];
 
 export async function fetchPopular(): Promise<{ gameId: number; score: number }[]> {

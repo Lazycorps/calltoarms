@@ -18,35 +18,42 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
       </li>
       <li>Tes amis, joueurs bloqués, appels, réponses, sessions et votes.</li>
       <li>
-        Si tu relies Steam : SteamID, pseudo et avatar Steam, jeux possédés, temps de jeu, dernière
-        partie et jeu en cours, consulté régulièrement.
+        Si tu relies Steam ou Xbox : identifiant, pseudo et avatar de ce compte, jeux, temps de jeu
+        total et par jour, dernière partie et succès, mis à jour régulièrement. Pour Steam, aussi le
+        jeu en cours. Pour Xbox, une autorisation fournie par Microsoft, chiffrée ; ton mot de passe
+        ne passe jamais par Calltoarms.
       </li>
+      <li>Les jeux que tu ajoutes à la main ou marques comme terminés.</li>
       <li>Si tu actives les notifications : l'adresse technique fournie par ton navigateur.</li>
     </ul>
     <h2>Pourquoi</h2>
     <p>
       Ces données servent uniquement à faire fonctionner le service que tu utilises. La liaison
-      Steam et les notifications reposent sur ton accord, que tu peux retirer dans les réglages. Il
-      n'y a ni publicité, ni revente, ni mesure d'audience.
+      d'une plateforme et les notifications reposent sur ton accord, que tu peux retirer dans les
+      réglages. Il n'y a ni publicité, ni revente, ni mesure d'audience.
     </p>
     <h2>Qui les voit</h2>
     <p>
-      Tes amis voient ce à quoi tu joues et ta bibliothèque, sauf si tu coupes ces réglages. Les
-      autres joueurs voient ton pseudo, ton avatar et ta présentation. Une personne qui ouvre le
-      lien d'un appel voit ton nom, le jeu et ton message. La modération consulte les signalements.
+      Tes amis voient ce à quoi tu joues, ta bibliothèque et tes succès, sauf si tu coupes ces
+      réglages. Les autres joueurs voient ton pseudo, ton avatar et ta présentation. Une personne
+      qui ouvre le lien d'un appel voit ton nom, le jeu et ton message. La modération consulte les
+      signalements.
     </p>
     <h2>Services extérieurs</h2>
     <p>
-      Steam (Valve) fournit les données de jeu, IGDB (Twitch) les fiches et images de jeux, que ton
-      navigateur télécharge directement. Les notifications passent par le service de ton navigateur
-      (Google, Mozilla, Apple ou Microsoft). Calltoarms n'est ni affilié à Valve, ni approuvé par
-      Valve.
+      Steam (Valve) et Xbox (Microsoft) fournissent les données de jeu, IGDB (Twitch) les fiches et
+      images de jeux, que ton navigateur télécharge directement. Les notifications passent par le
+      service de ton navigateur (Google, Mozilla, Apple ou Microsoft). Calltoarms n'est ni affilié à
+      Valve ou à Microsoft, ni approuvé par eux.
     </p>
     <h2>Durée de conservation</h2>
     <ul>
       <li>Notifications et appels terminés : 90 jours.</li>
       <li>Historique des parties : 1 an.</li>
-      <li>Le reste : jusqu'à la suppression du compte, ou la déliaison pour les données Steam.</li>
+      <li>
+        Le reste : jusqu'à la suppression du compte. En déliant une plateforme, tu choisis de garder
+        ou d'effacer ce qui en vient ; l'autorisation est supprimée dans les deux cas.
+      </li>
     </ul>
     <h2>Tes droits</h2>
     <p>

@@ -14,6 +14,7 @@ import type { GameCard, PlayerCard, PresenceDTO, Relation } from "../../../share
 import { block, friendship, game, presence, user } from "../../database/schema";
 import { db } from "../drizzle";
 import { fail } from "../errors";
+import { publish } from "../realtime";
 
 /**
  * Point de passage unique pour lire les données d'un autre joueur.
@@ -127,6 +128,33 @@ export async function findVisiblePlayer(
     .where(and(match, activeUser, notBlockedWith(viewerId, user.id)));
   if (!row) throw fail(404, "player_not_found");
   return row;
+}
+
+/** Un joueur montre-t-il ses jeux et ses succès à `viewerId` ? */
+export function seesLibrary(relation: Relation, player: { libraryVisibility: string }): boolean {
+  return relation === "self" || (relation === "friend" && player.libraryVisibility === "friends");
+}
+
+/** Joueur dont `viewerId` peut lire les jeux et les succès ; erreur sinon */
+export async function findLibraryOwner(
+  viewerId: string,
+  by: { id: string } | { username: string },
+) {
+  const player = await findVisiblePlayer(viewerId, by);
+  if (!seesLibrary(await getRelation(viewerId, player.id), player)) {
+    throw fail(403, "library_hidden");
+  }
+  return player;
+}
+
+/** Signale au joueur, et aux amis qui peuvent la voir, que sa bibliothèque a changé */
+export async function announceLibrary(userId: string): Promise<void> {
+  const [row] = await db
+    .select({ visibility: user.libraryVisibility })
+    .from(user)
+    .where(eq(user.id, userId));
+  const friends = row?.visibility === "friends" ? await getFriendIds(userId) : [];
+  await publish([userId, ...friends], { type: "library", id: userId });
 }
 
 /** Présences en cours, sans contrôle d'accès : réservé à ce service et au joueur lui-même */

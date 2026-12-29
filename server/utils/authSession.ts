@@ -1,4 +1,5 @@
 import { type H3Event, clearSession, useSession } from "h3";
+import type { XboxRequest } from "../platforms/xbox";
 import type { OidcRequest } from "./logto";
 import { fail } from "./errors";
 
@@ -9,10 +10,11 @@ interface SessionData {
   epoch?: number;
 }
 
-/** Aller-retour en cours vers Logto ou Steam */
+/** Aller-retour en cours vers Logto, Steam ou Microsoft */
 export interface FlowData {
   oidc?: OidcRequest;
   steam?: { state: string; userId: string };
+  xbox?: XboxRequest & { userId: string };
 }
 
 /** Cookie scellé (chiffré et signé), illisible par le navigateur */

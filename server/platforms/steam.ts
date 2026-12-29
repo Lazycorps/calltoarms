@@ -1,5 +1,6 @@
 import { consumeBudget } from "../utils/apiBudget";
 import {
+  type PlatformAchievement,
   PlatformBusyError,
   type PlatformConnector,
   type PlatformGame,
@@ -16,12 +17,17 @@ const OPENID_NS = "http://specs.openid.net/auth/2.0";
 
 export const steamConfigured = () => Boolean(process.env.STEAM_API_KEY);
 
-async function call<T>(path: string, params: Record<string, string>): Promise<T> {
+async function request(path: string, params: Record<string, string>): Promise<Response> {
   if (!(await consumeBudget("steam", DAILY_CALLS))) throw new PlatformBusyError("quota");
   const url = new URL(`${apiUrl()}/${path}`);
   url.search = new URLSearchParams({ key: process.env.STEAM_API_KEY || "", ...params }).toString();
   const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   if (response.status === 429) throw new PlatformBusyError("429");
+  return response;
+}
+
+async function call<T>(path: string, params: Record<string, string>): Promise<T> {
+  const response = await request(path, params);
   // Ne jamais journaliser l'URL : elle contient la clé
   if (!response.ok) throw new Error(`Steam ${path} : ${response.status}`);
   return (await response.json()) as T;
@@ -44,28 +50,67 @@ interface OwnedGame {
   rtime_last_played?: number;
 }
 
+interface SchemaAchievement {
+  name: string;
+  displayName?: string;
+  description?: string;
+  hidden?: number;
+  icon?: string;
+}
+
+/** Profils publics, lus par lots ; un identifiant illisible est absent du résultat */
+export async function fetchSteamProfiles(externalIds: string[]): Promise<PlatformProfile[]> {
+  const { response } = await call<{ response: { players?: Summary[] } }>(
+    "ISteamUser/GetPlayerSummaries/v2/",
+    { steamids: externalIds.slice(0, STEAM_BATCH).join(",") },
+  );
+  return (response.players ?? []).map((player) => ({
+    externalId: player.steamid,
+    displayName: player.personaname ?? null,
+    avatarUrl: player.avatarfull ?? null,
+    profileUrl: player.profileurl ?? null,
+    // gameid sans nom : jeu non Steam ajouté en raccourci, sans fiche exploitable
+    playing:
+      player.gameid && player.gameextrainfo
+        ? { externalId: player.gameid, name: player.gameextrainfo }
+        : null,
+  }));
+}
+
+async function fetchDefinitions(appid: string): Promise<PlatformAchievement[]> {
+  const { game } = await call<{
+    game?: { availableGameStats?: { achievements?: SchemaAchievement[] } };
+  }>("ISteamUserStats/GetSchemaForGame/v2/", { appid, l: "french" });
+  const items = game?.availableGameStats?.achievements ?? [];
+  if (!items.length) return [];
+  const rarity = await call<{
+    achievementpercentages?: { achievements?: { name: string; percent: string | number }[] };
+  }>("ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/", { gameid: appid }).catch(
+    (error: unknown) => {
+      if (error instanceof PlatformBusyError) throw error;
+      return null; // Rareté indisponible pour ce jeu : le reste est utile
+    },
+  );
+  const percents = new Map(
+    rarity?.achievementpercentages?.achievements?.map((item) => [item.name, Number(item.percent)]),
+  );
+  return items.map((item) => ({
+    key: item.name,
+    name: item.displayName || item.name,
+    description: item.description || null,
+    iconUrl: item.icon || null,
+    hidden: item.hidden === 1,
+    rarity: percents.get(item.name) ?? null,
+    points: null,
+  }));
+}
+
 export const steam: PlatformConnector = {
   platform: "steam",
+  configured: steamConfigured,
+  achievementBatch: { size: 200, pauseSeconds: 5 },
 
-  async fetchProfiles(externalIds): Promise<PlatformProfile[]> {
-    const { response } = await call<{ response: { players?: Summary[] } }>(
-      "ISteamUser/GetPlayerSummaries/v2/",
-      { steamids: externalIds.slice(0, STEAM_BATCH).join(",") },
-    );
-    return (response.players ?? []).map((player) => ({
-      externalId: player.steamid,
-      displayName: player.personaname ?? null,
-      avatarUrl: player.avatarfull ?? null,
-      profileUrl: player.profileurl ?? null,
-      // gameid sans nom : jeu non Steam ajouté en raccourci, sans fiche exploitable
-      playing:
-        player.gameid && player.gameextrainfo
-          ? { externalId: player.gameid, name: player.gameextrainfo }
-          : null,
-    }));
-  },
-
-  async fetchLibrary(externalId): Promise<PlatformGame[] | null> {
+  async fetchLibrary({ externalId }): Promise<PlatformGame[] | null> {
     const { response } = await call<{ response: { game_count?: number; games?: OwnedGame[] } }>(
       "IPlayerService/GetOwnedGames/v1/",
       { steamid: externalId, include_appinfo: "1", include_played_free_games: "1" },
@@ -79,6 +124,32 @@ export const steam: PlatformConnector = {
       recentMinutes: game.playtime_2weeks ?? 0,
       lastPlayedAt: game.rtime_last_played ? new Date(game.rtime_last_played * 1000) : null,
     }));
+  },
+
+  async fetchAchievements({ externalId }, appid, withDefinitions) {
+    const definitions = withDefinitions ? await fetchDefinitions(appid) : null;
+    if (definitions && !definitions.length) return { definitions, unlocked: [] };
+    const response = await request("ISteamUserStats/GetPlayerAchievements/v1/", {
+      steamid: externalId,
+      appid,
+    });
+    if (response.status === 403) return null; // Profil privé
+    if (response.status === 400) return { definitions, unlocked: [] }; // Jeu sans statistiques
+    if (!response.ok) throw new Error(`Steam GetPlayerAchievements : ${response.status}`);
+    const { playerstats } = (await response.json()) as {
+      playerstats: {
+        achievements?: { apiname: string; achieved: number; unlocktime?: number }[];
+      };
+    };
+    return {
+      definitions,
+      unlocked: (playerstats.achievements ?? [])
+        .filter((item) => item.achieved === 1)
+        .map((item) => ({
+          key: item.apiname,
+          at: item.unlocktime ? new Date(item.unlocktime * 1000) : null,
+        })),
+    };
   },
 };
 

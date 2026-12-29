@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { GameCard, GameChoice, LibraryEntry } from "#shared/types/api";
+import type { GameCard, GameChoice } from "#shared/types/api";
 const { t } = useI18n();
 const store = useMeStore();
 const live = useLiveStore();
-const { hours } = useFormat();
 const text = ref("");
 const query = refDebounced(
   computed(() => text.value.trim()),
@@ -12,16 +11,11 @@ const query = refDebounced(
 const tab = ref("trending");
 const tabs = computed(() => [
   { value: "trending", label: t("games.trending") },
-  { value: "library", label: t("games.library") },
   { value: "common", label: t("games.common") },
 ]);
 const { data: trends, status: trendStatus } = useLazyFetch<GameChoice[]>("/api/games/trends", {
   default: () => [],
 });
-const { data: profile, refresh } = useLazyFetch<{ library: LibraryEntry[] | null }>(
-  () => `/api/players/${store.me?.username}`,
-);
-useLiveRefresh(["library"], refresh);
 
 const results = ref<GameChoice[] | null>(null);
 watch(query, async (value) => {
@@ -48,7 +42,17 @@ useHead({ title: () => `${t("games.title")} - Calltoarms` });
 
 <template>
   <div class="grid gap-6 pb-8">
-    <h1 class="text-4xl font-semibold">{{ $t("games.title") }}</h1>
+    <div class="flex items-center justify-between gap-4">
+      <h1 class="text-4xl font-semibold">{{ $t("games.title") }}</h1>
+      <UButton
+        class="md:hidden"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-library-big"
+        :label="$t('hub.mine')"
+        :to="`/u/${store.me?.username}/library`"
+      />
+    </div>
     <UInput
       v-model="text"
       size="xl"
@@ -78,20 +82,6 @@ useHead({ title: () => `${t("games.title")} - Calltoarms` });
         <p v-else-if="trendStatus !== 'pending'" class="text-muted">
           {{ $t("games.trendingEmpty") }}
         </p>
-      </template>
-      <template v-else-if="tab === 'library'">
-        <div v-if="profile?.library?.length" class="cover-grid">
-          <GameTile
-            v-for="game in profile.library"
-            :key="game.id"
-            :game="game"
-            :detail="$t('games.playtimeShort', { h: hours(game.playtimeMinutes) })"
-          />
-        </div>
-        <div v-else class="grid justify-items-start gap-4">
-          <p class="text-muted">{{ $t("games.libraryEmpty") }}</p>
-          <UButton to="/settings" icon="i-simple-icons-steam" :label="$t('games.linkSteam')" />
-        </div>
       </template>
       <template v-else>
         <p class="max-w-prose text-muted">

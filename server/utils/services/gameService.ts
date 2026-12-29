@@ -10,6 +10,7 @@ import {
   inArray,
   isNull,
   ne,
+  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -17,15 +18,18 @@ import type {
   GameCard,
   GameChoice,
   GameSuggestions,
-  LibraryEntry,
+  LinkedPlatform,
 } from "../../../shared/types/api";
 import {
+  achievementSet,
   call,
+  finishedGame,
   game,
   gameExternalId,
   gameTrend,
   mute,
   playActivity,
+  playtimeDay,
   presence,
   session,
   userGame,
@@ -35,9 +39,12 @@ import {
   fetchIgdbGames,
   fetchPopular,
   igdbConfigured,
-  matchSteamApps,
+  matchStore,
+  searchExactNames,
   searchIgdb,
 } from "../../platforms/igdb";
+import { cleanTitle, titleKey } from "../../platforms/titles";
+import type { PlatformTitle } from "../../platforms/types";
 import { db } from "../drizzle";
 import { fail } from "../errors";
 import { getLibraryFriendIds, toGameCard } from "./visibilityService";
@@ -132,6 +139,7 @@ async function toChoices(viewerId: string, rows: GameRow[]): Promise<GameChoice[
           rows.map((row) => row.id),
         ),
         inArray(userGame.userId, [viewerId, ...friends]),
+        isNull(userGame.missingSince),
       ),
     );
   return rows.map((row) => {
@@ -273,34 +281,14 @@ export async function getFriendOwnerIds(viewerId: string, gameId: number): Promi
   const rows = await db
     .selectDistinct({ userId: userGame.userId })
     .from(userGame)
-    .where(and(eq(userGame.gameId, gameId), inArray(userGame.userId, friends)));
+    .where(
+      and(
+        eq(userGame.gameId, gameId),
+        inArray(userGame.userId, friends),
+        isNull(userGame.missingSince),
+      ),
+    );
   return rows.map((row) => row.userId);
-}
-
-/** Bibliothèque toutes plateformes confondues ; l'accès est vérifié par l'appelant */
-export async function getLibrary(userId: string): Promise<LibraryEntry[]> {
-  const rows = await db
-    .select()
-    .from(userGame)
-    .innerJoin(game, eq(game.id, userGame.gameId))
-    .where(eq(userGame.userId, userId));
-  const entries = new Map<number, LibraryEntry>();
-  for (const { game: row, user_game: owned } of rows) {
-    const entry = entries.get(row.id) ?? {
-      ...toGameCard(row),
-      playtimeMinutes: 0,
-      recentMinutes: 0,
-      lastPlayedAt: null,
-      platforms: [],
-    };
-    entry.playtimeMinutes += owned.playtimeMinutes;
-    entry.recentMinutes += owned.recentMinutes;
-    entry.platforms.push(owned.platform);
-    const last = owned.lastPlayedAt?.toISOString() ?? null;
-    if (last && (!entry.lastPlayedAt || last > entry.lastPlayedAt)) entry.lastPlayedAt = last;
-    entries.set(row.id, entry);
-  }
-  return [...entries.values()].sort((a, b) => b.playtimeMinutes - a.playtimeMinutes);
 }
 
 /** Jeux possédés par tout le groupe et jouables à ce nombre */
@@ -316,6 +304,7 @@ export async function getCommonGames(viewerId: string, friendIds: string[]): Pro
     .where(
       and(
         inArray(userGame.userId, group),
+        isNull(userGame.missingSince),
         or(isNull(game.multiplayer), eq(game.multiplayer, true)),
         or(isNull(game.maxPlayers), gte(game.maxPlayers, group.length)),
       ),
@@ -327,63 +316,101 @@ export async function getCommonGames(viewerId: string, friendIds: string[]): Pro
   return rows.map((row) => toGameCard(row.game));
 }
 
-/** Fiches correspondant à des applications Steam ; crée une fiche provisoire si IGDB ne connaît pas */
-export async function resolveSteamGames(
-  apps: { externalId: string; name: string }[],
+/** Fiches des jeux d'une plateforme ; provisoires tant qu'IGDB ne les reconnaît pas avec certitude */
+export async function resolveGames(
+  platform: LinkedPlatform,
+  titles: PlatformTitle[],
 ): Promise<Map<string, number>> {
   const resolved = new Map<string, number>();
-  if (!apps.length) return resolved;
+  if (!titles.length) return resolved;
   const known = await db
     .select()
     .from(gameExternalId)
     .where(
       and(
-        eq(gameExternalId.platform, "steam"),
+        eq(gameExternalId.platform, platform),
         inArray(
           gameExternalId.externalId,
-          apps.map((app) => app.externalId),
+          titles.map((title) => title.externalId),
         ),
       ),
     );
   for (const row of known) resolved.set(row.externalId, row.gameId);
-  const missing = apps.filter((app) => !resolved.has(app.externalId));
+  const missing = titles.filter((title) => !resolved.has(title.externalId));
   if (!missing.length) return resolved;
 
-  const matched = await matchOnIgdb(missing.map((app) => app.externalId));
-  for (const app of missing) {
-    let gameId = matched.get(app.externalId);
+  const matched = await matchOnIgdb(platform, missing);
+  for (const title of missing) {
+    let gameId = matched.get(title.externalId);
     if (!gameId) {
       const [row] = await db
         .insert(game)
         .values({
-          slug: `steam-${app.externalId}`,
-          name: app.name,
-          coverUrl: `https://cdn.cloudflare.steamstatic.com/steam/apps/${app.externalId}/library_600x900.jpg`,
-          platforms: ["PC"],
+          slug: `${platform}-${title.externalId.toLowerCase()}`,
+          name: cleanTitle(title.name) || title.name,
+          coverUrl:
+            platform === "steam"
+              ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${title.externalId}/library_600x900.jpg`
+              : (title.coverUrl ?? null),
+          platforms: [PLATFORM_LABELS[platform]],
         })
-        .onConflictDoUpdate({ target: game.slug, set: { name: app.name } })
+        .onConflictDoUpdate({
+          target: game.slug,
+          set: { name: cleanTitle(title.name) || title.name },
+        })
         .returning({ id: game.id });
       gameId = row!.id;
     }
     await db
       .insert(gameExternalId)
-      .values({ platform: "steam", externalId: app.externalId, gameId })
+      .values({ platform, externalId: title.externalId, gameId })
       .onConflictDoNothing();
-    resolved.set(app.externalId, gameId);
+    resolved.set(title.externalId, gameId);
   }
   return resolved;
 }
 
-async function matchOnIgdb(appIds: string[]): Promise<Map<string, number>> {
+const PLATFORM_LABELS: Record<LinkedPlatform, string> = {
+  steam: "PC",
+  xbox: "Xbox",
+  playstation: "PlayStation",
+};
+
+/** Rapproche par identifiant de magasin, puis par nom exact s'il ne désigne qu'un seul jeu */
+async function matchOnIgdb(
+  platform: LinkedPlatform,
+  titles: PlatformTitle[],
+): Promise<Map<string, number>> {
   const result = new Map<string, number>();
-  if (!igdbConfigured() || !appIds.length) return result;
+  if (!igdbConfigured() || !titles.length) return result;
+  // Sur Steam, l'identifiant du jeu est celui du magasin
+  const storeId = (title: PlatformTitle) =>
+    platform === "steam" ? title.externalId : title.storeId;
   try {
-    const matches = await matchSteamApps(appIds);
-    const rows = await upsertIgdbGames(await fetchIgdbGames([...new Set(matches.values())]));
+    const byStore = await matchStore(
+      platform,
+      titles.map(storeId).filter((id) => id != null),
+    );
+    const rows = await upsertIgdbGames(await fetchIgdbGames([...new Set(byStore.values())]));
     const ids = new Map(rows.map((row) => [row.igdbId, row.id]));
-    for (const [appId, igdbId] of matches) {
-      const id = ids.get(igdbId);
-      if (id) result.set(appId, id);
+    for (const title of titles) {
+      const id = ids.get(byStore.get(storeId(title) ?? "") ?? -1);
+      if (id) result.set(title.externalId, id);
+    }
+    const left = titles.filter((title) => !result.has(title.externalId));
+    if (platform === "steam" || !left.length) return result;
+    const found = await searchExactNames(platform, [
+      ...new Set(left.map((title) => cleanTitle(title.name))),
+    ]);
+    const byName = Map.groupBy(found, (source) => titleKey(source.name));
+    const certain = left.flatMap((title) => {
+      const candidates = byName.get(titleKey(title.name)) ?? [];
+      return candidates.length === 1 ? [{ title, source: candidates[0]! }] : [];
+    });
+    const named = await upsertIgdbGames(certain.map((match) => match.source));
+    const namedIds = new Map(named.map((row) => [row.igdbId, row.id]));
+    for (const { title, source } of certain) {
+      result.set(title.externalId, namedIds.get(source.id)!);
     }
   } catch (error) {
     // Fiches provisoires en attendant : rematchGames les rattachera
@@ -392,18 +419,45 @@ async function matchOnIgdb(appIds: string[]): Promise<Map<string, number>> {
   return result;
 }
 
+/** Un jeu sorti de la bibliothèque n'est plus marqué terminé */
+export async function forgetFinished(
+  tx: Pick<typeof db, "delete" | "select">,
+  userId: string,
+): Promise<void> {
+  const owned = tx
+    .select({ gameId: userGame.gameId })
+    .from(userGame)
+    .where(eq(userGame.userId, userId));
+  await tx
+    .delete(finishedGame)
+    .where(and(eq(finishedGame.userId, userId), notInArray(finishedGame.gameId, owned)));
+}
+
 /** Remplace une fiche provisoire par la bonne, partout */
 export async function mergeGames(fromId: number, toId: number): Promise<void> {
   if (fromId === toId) return;
   await db.transaction(async (tx) => {
     await tx.execute(sql`
-      insert into ${userGame} ("userId", "gameId", "platform", "playtimeMinutes", "recentMinutes", "lastPlayedAt")
-      select "userId", ${toId}, "platform", "playtimeMinutes", "recentMinutes", "lastPlayedAt"
+      insert into ${userGame} ("userId", "gameId", "platform", "playtimeMinutes", "recentMinutes", "lastPlayedAt", "manual", "missingSince")
+      select "userId", ${toId}, "platform", "playtimeMinutes", "recentMinutes", "lastPlayedAt", "manual", "missingSince"
       from ${userGame} where "gameId" = ${fromId}
       on conflict ("userId", "gameId", "platform") do update set
         "playtimeMinutes" = ${sql.raw('"user_game"."playtimeMinutes" + excluded."playtimeMinutes"')},
         "recentMinutes" = ${sql.raw('"user_game"."recentMinutes" + excluded."recentMinutes"')},
-        "lastPlayedAt" = ${sql.raw('greatest("user_game"."lastPlayedAt", excluded."lastPlayedAt")')}`);
+        "lastPlayedAt" = ${sql.raw('greatest("user_game"."lastPlayedAt", excluded."lastPlayedAt")')},
+        "manual" = ${sql.raw('"user_game"."manual" or excluded."manual"')},
+        "missingSince" = ${sql.raw('case when "user_game"."missingSince" is null or excluded."missingSince" is null then null else "user_game"."missingSince" end')}`);
+    await tx.execute(sql`
+      insert into ${playtimeDay} ("userId", "day", "gameId", "platform", "minutes")
+      select "userId", "day", ${toId}, "platform", "minutes"
+      from ${playtimeDay} where "gameId" = ${fromId}
+      on conflict ("userId", "day", "gameId", "platform") do update set
+        "minutes" = ${sql.raw('"playtime_day"."minutes" + excluded."minutes"')}`);
+    await tx.execute(sql`
+      insert into ${finishedGame} ("userId", "gameId", "finishedAt")
+      select "userId", ${toId}, "finishedAt" from ${finishedGame} where "gameId" = ${fromId}
+      on conflict do nothing`);
+    await tx.update(achievementSet).set({ gameId: toId }).where(eq(achievementSet.gameId, fromId));
     await tx.execute(sql`
       insert into ${mute} ("userId", "gameId")
       select "userId", ${toId} from ${mute} where "gameId" = ${fromId}
@@ -420,15 +474,25 @@ export async function mergeGames(fromId: number, toId: number): Promise<void> {
 /** Tâche quotidienne : nouvelle tentative pour les fiches provisoires */
 export async function rematchGames(): Promise<void> {
   const rows = await db
-    .select({ gameId: game.id, externalId: gameExternalId.externalId })
+    .select({
+      gameId: game.id,
+      name: game.name,
+      platform: gameExternalId.platform,
+      externalId: gameExternalId.externalId,
+    })
     .from(game)
     .innerJoin(gameExternalId, eq(gameExternalId.gameId, game.id))
-    .where(and(isNull(game.igdbId), eq(gameExternalId.platform, "steam")))
+    .where(isNull(game.igdbId))
     .limit(2000);
-  const matched = await matchOnIgdb(rows.map((row) => row.externalId));
-  for (const row of rows) {
-    const target = matched.get(row.externalId);
-    if (target) await mergeGames(row.gameId, target);
+  const merged = new Set<number>();
+  for (const [platform, titles] of Map.groupBy(rows, (row) => row.platform)) {
+    const matched = await matchOnIgdb(platform, titles);
+    for (const { gameId, externalId } of titles) {
+      const target = matched.get(externalId);
+      if (!target || merged.has(gameId)) continue;
+      await mergeGames(gameId, target);
+      merged.add(gameId);
+    }
   }
 }
 

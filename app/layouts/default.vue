@@ -11,9 +11,21 @@ const links = computed(() => [
   { to: "/friends", icon: "i-lucide-users", label: t("nav.friends"), badge: live.incoming.length },
   { to: "/sessions", icon: "i-lucide-calendar-days", label: t("nav.sessions") },
 ]);
+/** Sur mobile, la barre est pleine : la bibliothèque passe par le menu du compte et la page Jeux */
+const library = computed(() => ({
+  to: `/u/${store.me?.username}/library`,
+  icon: "i-lucide-library-big",
+  label: t("hub.mine"),
+}));
+const sideLinks = computed(() => [
+  ...links.value.slice(0, 2),
+  { ...library.value, badge: 0 },
+  ...links.value.slice(2),
+]);
 const account = computed(() => [
   [
     { label: t("nav.profile"), icon: "i-lucide-user", to: `/u/${store.me?.username}` },
+    library.value,
     { label: t("nav.settings"), icon: "i-lucide-settings", to: "/settings" },
     ...(store.me?.role === "admin"
       ? [{ label: t("nav.admin"), icon: "i-lucide-shield", to: "/admin" }]
@@ -44,7 +56,7 @@ watch(signedIn, (value) => value && live.connect(), { immediate: import.meta.cli
       />
       <nav :aria-label="$t('nav.main')" class="grid gap-1">
         <NuxtLink
-          v-for="link in links"
+          v-for="link in sideLinks"
           :key="link.to"
           :to="link.to"
           class="flex items-center gap-3 rounded-md px-3 py-2 font-medium text-muted hover:bg-elevated/60 hover:text-default"

@@ -6,6 +6,7 @@ import { consumeBudget } from "../../server/utils/apiBudget";
 import { db, sqlClient } from "../../server/utils/drizzle";
 import * as calls from "../../server/utils/services/callService";
 import * as friends from "../../server/utils/services/friendService";
+import { getLibrary } from "../../server/utils/services/libraryService";
 import * as games from "../../server/utils/services/gameService";
 import { isQuiet, localMinutes } from "../../server/utils/services/notificationService";
 import { setAvailable } from "../../server/utils/services/presenceService";
@@ -255,7 +256,7 @@ describe("jeux", () => {
     await db.insert(playActivity).values({ userId: alice, gameId: from });
     await calls.createCall(alice, callInput({ gameId: from }));
     await games.mergeGames(from, gameId);
-    expect((await games.getLibrary(alice)).map((entry) => entry.playtimeMinutes)).toEqual([42]);
+    expect((await getLibrary(alice)).map((entry) => entry.playtimeMinutes)).toEqual([42]);
     expect((await calls.listActiveCalls(alice))[0]!.game.id).toBe(gameId);
   });
   it("les suggestions partent des derniers appels", async () => {

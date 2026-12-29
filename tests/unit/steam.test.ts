@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const consumeBudget = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("../../server/utils/apiBudget", () => ({ consumeBudget }));
-const { steam, verifySteamLogin } = await import("../../server/platforms/steam");
+const { fetchSteamProfiles, steam, verifySteamLogin } =
+  await import("../../server/platforms/steam");
 const { PlatformBusyError } = await import("../../server/platforms/types");
 
 const fetchMock = vi.fn();
@@ -19,9 +20,9 @@ afterEach(() => {
 describe("connecteur Steam", () => {
   it("distingue bibliothèque privée et bibliothèque vide", async () => {
     reply({ response: {} });
-    expect(await steam.fetchLibrary("1")).toBeNull();
+    expect(await steam.fetchLibrary({ externalId: "1" })).toBeNull();
     reply({ response: { game_count: 0 } });
-    expect(await steam.fetchLibrary("1")).toEqual([]);
+    expect(await steam.fetchLibrary({ externalId: "1" })).toEqual([]);
   });
   it("ne montre un jeu en cours que si Steam le donne", async () => {
     reply({
@@ -29,7 +30,7 @@ describe("connecteur Steam", () => {
         players: [{ steamid: "1" }, { steamid: "2", gameid: "730", gameextrainfo: "CS2" }],
       },
     });
-    const profiles = await steam.fetchProfiles(["1", "2"]);
+    const profiles = await fetchSteamProfiles(["1", "2"]);
     expect(profiles.map((profile) => profile.playing)).toEqual([
       null,
       { externalId: "730", name: "CS2" },
@@ -37,10 +38,10 @@ describe("connecteur Steam", () => {
   });
   it("signale la saturation et n'appelle plus Steam une fois le quota atteint", async () => {
     reply({}, 429);
-    await expect(steam.fetchProfiles(["1"])).rejects.toBeInstanceOf(PlatformBusyError);
+    await expect(fetchSteamProfiles(["1"])).rejects.toBeInstanceOf(PlatformBusyError);
     fetchMock.mockClear();
     consumeBudget.mockResolvedValue(false);
-    await expect(steam.fetchProfiles(["1"])).rejects.toBeInstanceOf(PlatformBusyError);
+    await expect(fetchSteamProfiles(["1"])).rejects.toBeInstanceOf(PlatformBusyError);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

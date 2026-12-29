@@ -1,13 +1,13 @@
-import { verifySteamLogin } from "~~/server/platforms/steam";
+import { fetchSteamProfiles, verifySteamLogin } from "~~/server/platforms/steam";
 import { defineApi } from "~~/server/utils/api";
 import { takeFlow } from "~~/server/utils/authSession";
 import { baseUrl } from "~~/server/utils/config";
-import { linkSteam } from "~~/server/utils/services/platformService";
+import { linkAccount } from "~~/server/utils/services/platformService";
 
 export default defineApi(async ({ event, user }) => {
   const { steam } = await takeFlow(event);
   const query = getQuery(event);
-  const done = (result: string) => sendRedirect(event, `/settings?steam=${result}`);
+  const done = (result: string) => sendRedirect(event, `/settings?platform=steam&result=${result}`);
   if (!steam || steam.userId !== user.id || query.state !== steam.state)
     return await done("failed");
   const steamId = await verifySteamLogin(
@@ -16,9 +16,17 @@ export default defineApi(async ({ event, user }) => {
   );
   if (!steamId) return await done("failed");
   try {
-    await linkSteam(user.id, steamId);
+    const [profile] = await fetchSteamProfiles([steamId]).catch(() => []);
+    await linkAccount(user.id, "steam", {
+      externalId: steamId,
+      displayName: profile?.displayName ?? null,
+      avatarUrl: profile?.avatarUrl ?? null,
+      profileUrl: profile?.profileUrl ?? null,
+    });
   } catch (error) {
-    if ((error as { statusCode?: number }).statusCode === 409) return await done("taken");
+    const code = (error as { data?: { code?: string } }).data?.code;
+    if (code === "platform_already_linked") return await done("taken");
+    if (code === "platform_other_account") return await done("other");
     throw error;
   }
   return await done("linked");

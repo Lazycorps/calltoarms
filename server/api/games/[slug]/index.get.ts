@@ -2,12 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { mute, user as userTable } from "~~/server/database/schema";
 import { defineApi } from "~~/server/utils/api";
 import { db } from "~~/server/utils/drizzle";
-import {
-  getFriendOwnerIds,
-  getGame,
-  getGameChoice,
-  getLibrary,
-} from "~~/server/utils/services/gameService";
+import { getFriendOwnerIds, getGame, getGameChoice } from "~~/server/utils/services/gameService";
+import { getLibrary } from "~~/server/utils/services/libraryService";
 import { playerColumns, toPlayerCard } from "~~/server/utils/services/visibilityService";
 import { inArray } from "drizzle-orm";
 

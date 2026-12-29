@@ -32,6 +32,14 @@ const fetchMock = vi.fn(async (input: URL) =>
   ),
 );
 
+const link = (userId: string, externalId: string) =>
+  platforms.linkAccount(userId, "steam", {
+    externalId,
+    displayName: null,
+    avatarUrl: null,
+    profileUrl: null,
+  });
+
 let alice: string;
 beforeEach(async () => {
   await prepareDatabase();
@@ -46,7 +54,7 @@ beforeEach(async () => {
     ],
   };
   alice = await createUser("alice");
-  await platforms.linkSteam(alice, STEAM_ID);
+  await link(alice, STEAM_ID);
 });
 afterEach(() => vi.unstubAllGlobals());
 afterAll(async () => await sqlClient.end());
@@ -56,18 +64,18 @@ const account = async () => (await platforms.listPlatformAccounts(alice))[0]!;
 
 describe("Steam", () => {
   it("importe la bibliothèque et la garde si le profil devient privé", async () => {
-    await platforms.syncSteamLibrary(alice);
+    await platforms.syncLibrary(alice, "steam");
     expect(await account()).toMatchObject({ games: 2, isPrivate: false, syncStatus: "ok" });
     library = {};
-    await platforms.syncSteamLibrary(alice);
+    await platforms.syncLibrary(alice, "steam");
     expect(await account()).toMatchObject({ games: 2, isPrivate: true });
   });
   it("ne compte que les jeux du joueur, et les joueurs du jeu", async () => {
     const bob = await createUser("bob");
-    await platforms.linkSteam(bob, "76561190000000002");
-    await platforms.syncSteamLibrary(alice);
+    await link(bob, "76561190000000002");
+    await platforms.syncLibrary(alice, "steam");
     library = { game_count: 1, games: [{ appid: 10, name: "Jeu 10", playtime_forever: 1 }] };
-    await platforms.syncSteamLibrary(bob);
+    await platforms.syncLibrary(bob, "steam");
     expect(await account()).toMatchObject({ games: 2 });
     expect((await platforms.listPlatformAccounts(bob))[0]).toMatchObject({ games: 1 });
     expect((await listUnmatchedGames()).map((g) => [g.name, g.players])).toEqual([
@@ -105,9 +113,9 @@ describe("Steam", () => {
   });
   it("un compte Steam n'appartient qu'à un joueur, et délier efface tout", async () => {
     const bob = await createUser("bob");
-    expect(await codeOf(platforms.linkSteam(bob, STEAM_ID))).toBe("platform_already_linked");
-    await platforms.syncSteamLibrary(alice);
-    await platforms.unlinkPlatform(alice, "steam");
+    expect(await codeOf(link(bob, STEAM_ID))).toBe("platform_already_linked");
+    await platforms.syncLibrary(alice, "steam");
+    await platforms.unlinkPlatform(alice, "steam", false);
     expect(await db.select().from(userGame).where(eq(userGame.userId, alice))).toEqual([]);
     expect(await platforms.listPlatformAccounts(alice)).toEqual([]);
   });

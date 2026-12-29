@@ -1,10 +1,12 @@
-import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import type { LinkedPlatform } from "../../../shared/types/api";
 import { platformAccount, playActivity, presence, user } from "../../database/schema";
-import { STEAM_BATCH, steam, steamConfigured } from "../../platforms/steam";
+import { STEAM_BATCH, fetchSteamProfiles, steamConfigured } from "../../platforms/steam";
 import { PlatformBusyError, type PlatformProfile } from "../../platforms/types";
 import { db } from "../drizzle";
+import { enqueue } from "../jobs";
 import { publish } from "../realtime";
-import { getGame, resolveSteamGames } from "./gameService";
+import { getGame, resolveGames } from "./gameService";
 import { getFriendIds } from "./visibilityService";
 
 const MINUTE = 60_000;
@@ -79,6 +81,7 @@ export async function pollSteamPresence(userId?: string): Promise<number> {
         userId
           ? eq(platformAccount.userId, userId)
           : lte(platformAccount.nextPresenceAt, new Date()),
+        ne(platformAccount.syncStatus, "unlinked"),
         isNull(user.suspendedAt),
       ),
     )
@@ -88,7 +91,7 @@ export async function pollSteamPresence(userId?: string): Promise<number> {
   for (let i = 0; i < due.length; i += STEAM_BATCH) {
     const batch = due.slice(i, i + STEAM_BATCH);
     try {
-      await applyProfiles(batch, await steam.fetchProfiles(batch.map((item) => item.externalId)));
+      await applyProfiles(batch, await fetchSteamProfiles(batch.map((item) => item.externalId)));
     } catch (error) {
       // Quota ou saturation : on s'arrête, les échéances restent en place pour le prochain passage
       if (error instanceof PlatformBusyError) return i;
@@ -101,7 +104,7 @@ export async function pollSteamPresence(userId?: string): Promise<number> {
 async function applyProfiles(accounts: DueAccount[], profiles: PlatformProfile[]): Promise<void> {
   const byId = new Map(profiles.map((profile) => [profile.externalId, profile]));
   const playing = profiles.flatMap((profile) => (profile.playing ? [profile.playing] : []));
-  const games = await resolveSteamGames(playing);
+  const games = await resolveGames("steam", playing);
   const current = await db
     .select()
     .from(presence)
@@ -132,7 +135,7 @@ async function applyProfiles(accounts: DueAccount[], profiles: PlatformProfile[]
         .set({ expiresAt })
         .where(and(eq(presence.userId, account.userId), eq(presence.source, "steam")));
     } else if (gameId || previous) {
-      await switchGame(account.userId, gameId, expiresAt);
+      await switchGame(account.userId, "steam", gameId, expiresAt);
     }
     await db
       .update(platformAccount)
@@ -153,25 +156,40 @@ async function applyProfiles(accounts: DueAccount[], profiles: PlatformProfile[]
   }
 }
 
-async function switchGame(userId: string, gameId: number | null, expiresAt: Date): Promise<void> {
+async function switchGame(
+  userId: string,
+  source: LinkedPlatform,
+  gameId: number | null,
+  expiresAt: Date,
+): Promise<void> {
   const now = new Date();
-  await db.transaction(async (tx) => {
-    await tx
+  const ended = await db.transaction(async (tx) => {
+    const finished = await tx
       .update(playActivity)
       .set({ endedAt: now })
-      .where(and(eq(playActivity.userId, userId), isNull(playActivity.endedAt)));
+      .where(
+        and(
+          eq(playActivity.userId, userId),
+          eq(playActivity.source, source),
+          isNull(playActivity.endedAt),
+        ),
+      )
+      .returning({ id: playActivity.id });
     if (gameId) {
       const values = { state: "playing" as const, gameId, startedAt: now, expiresAt };
       await tx
         .insert(presence)
-        .values({ userId, source: "steam", ...values })
+        .values({ userId, source, ...values })
         .onConflictDoUpdate({ target: [presence.userId, presence.source], set: values });
-      await tx.insert(playActivity).values({ userId, gameId, startedAt: now });
+      await tx.insert(playActivity).values({ userId, gameId, source, startedAt: now });
     } else {
       await tx
         .delete(presence)
-        .where(and(eq(presence.userId, userId), eq(presence.source, "steam")));
+        .where(and(eq(presence.userId, userId), eq(presence.source, source)));
     }
+    return finished.length > 0;
   });
   await announce(userId);
+  // Partie finie : temps et succès suivent, une fois comptés par la plateforme
+  if (ended) await enqueue("platform-sync", { userId, platform: source }, { startAfter: 300 });
 }

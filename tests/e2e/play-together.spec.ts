@@ -1,21 +1,6 @@
-import { type Browser, type Page, expect, test } from "@playwright/test";
-
-const MOCK = "http://localhost:4010";
-
-/** Nouveau navigateur, connexion Logto simulée et inscription */
-async function join(browser: Browser, name: string, path = "/home"): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(path);
-  if (path.startsWith("/c/"))
-    await page.getByRole("link", { name: "Se connecter pour répondre" }).click();
-  await page.getByRole("link", { name, exact: true }).click();
-  await page.getByLabel("Pseudo").fill(name);
-  await page.getByLabel("J'accepte les conditions").check();
-  await page.getByLabel("J'ai 16 ans").check();
-  await page.getByRole("button", { name: "Créer mon profil" }).click();
-  await expect(page).toHaveURL(new RegExp(path));
-  return page;
-}
+import { type Page, expect, test } from "@playwright/test";
+import { APP, MOCK } from "../../playwright.config";
+import { join } from "./helpers";
 
 async function pickGame(page: Page, text: string, name: string) {
   const dialog = page.getByRole("dialog");
@@ -98,7 +83,7 @@ test("appel sur un jeu que personne ne possède, ouvert par un lien", async ({ b
   const { shareToken } = await (await host.request.get(`/api/calls/${id}`)).json();
 
   // Aperçu du lien pour Discord : rendu par le serveur, sans compte
-  const html = await (await fetch(`http://localhost:3000/c/${shareToken}`)).text();
+  const html = await (await fetch(`${APP}/c/${shareToken}`)).text();
   expect(html).toContain('property="og:title" content="Carol t\'appelle sur Splatoon 3"');
 
   // Inscription depuis le lien, retour sur l'appel, réponse

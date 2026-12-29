@@ -1,4 +1,4 @@
-// Simule Logto, Steam et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
+// Simule Logto, Steam, Xbox et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
 import { createHash, randomUUID } from "node:crypto";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
@@ -8,11 +8,13 @@ const ORIGIN = `http://localhost:${PORT}`;
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "mock", alg: "RS256", use: "sig" };
 
-const USERS = ["alice", "bob", "carol", "dave", "admin"];
+const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "admin"];
 const STEAM: Record<string, string> = {
   alice: "76561190000000001",
   bob: "76561190000000002",
   carol: "76561190000000003",
+  erin: "76561190000000004",
+  frank: "76561190000000005",
 };
 interface MockGame {
   id: number;
@@ -46,6 +48,36 @@ const LIBRARIES: Record<string, [appid: number, minutes: number][]> = {
     [999_999, 60],
   ],
 };
+/** Succès de chaque jeu Steam simulé, et ceux qu'ont obtenus les joueurs */
+const ACHIEVEMENTS = [
+  { name: "first", displayName: "Premier pas", description: "Terminer une mission.", rare: 92.5 },
+  { name: "team", displayName: "Esprit d'équipe", description: "Gagner à quatre.", rare: 41 },
+  { name: "hard", displayName: "Sans trembler", description: "Finir en difficile.", rare: 7.4 },
+  { name: "end", displayName: "La dernière porte", hidden: 1, rare: 1.2 },
+];
+const UNLOCKED: Record<string, string[]> = {
+  [STEAM.alice!]: ["first", "team"],
+  [STEAM.bob!]: ["first", "team", "hard", "end"],
+};
+/** Compte Xbox simulé : le même pour tous, seul l'identifiant change */
+const XBOX_TITLES = [
+  { titleId: "1", name: "Sea of Thieves", devices: ["PC", "XboxSeries"], minutes: 1500 },
+  { titleId: "2", name: "Hollow Knight", devices: ["Xbox360"], minutes: null },
+  { titleId: "3", name: "Jeu d'un autre magasin", devices: ["Win32"], minutes: null },
+];
+const xboxToken = (token: string, xid: string) => ({
+  Token: token,
+  NotAfter: new Date(Date.now() + 16 * 3_600_000).toISOString(),
+  DisplayClaims: { xui: [{ uhs: "hash", xid }] },
+});
+// Erin et Frank jouent comme Alice et Bob : les parcours de test peuvent tourner ensemble
+for (const [name, twin] of [
+  ["erin", "alice"],
+  ["frank", "bob"],
+] as const) {
+  LIBRARIES[STEAM[name]!] = LIBRARIES[STEAM[twin]!]!;
+  UNLOCKED[STEAM[name]!] = UNLOCKED[STEAM[twin]!]!;
+}
 const playing = new Map<string, number>();
 const codes = new Map<string, { user: string; nonce: string; challenge: string }>();
 const signatures = new Set<string>();
@@ -192,6 +224,82 @@ createServer(async (request, response) => {
           : {},
       });
     }
+    case "/steam/ISteamUserStats/GetSchemaForGame/v2/":
+      return json(response, {
+        game:
+          query.get("appid") === "999999"
+            ? {}
+            : {
+                availableGameStats: {
+                  achievements: ACHIEVEMENTS.map(({ rare: _rare, ...item }) => item),
+                },
+              },
+      });
+    case "/steam/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/":
+      return json(response, {
+        achievementpercentages: {
+          achievements: ACHIEVEMENTS.map(({ name, rare }) => ({ name, percent: String(rare) })),
+        },
+      });
+    case "/steam/ISteamUserStats/GetPlayerAchievements/v1/": {
+      const unlocked = UNLOCKED[query.get("steamid") ?? ""] ?? [];
+      return json(response, {
+        playerstats: {
+          achievements: ACHIEVEMENTS.map(({ name }, index) => ({
+            apiname: name,
+            achieved: unlocked.includes(name) ? 1 : 0,
+            unlocktime: unlocked.includes(name) ? 1_766_000_000 + index * 3600 : 0,
+          })),
+        },
+      });
+    }
+    // ---- Microsoft et Xbox Live
+    case "/login.microsoftonline.com/consumers/oauth2/v2.0/authorize": {
+      if (!as) return choose(response, "Microsoft simulé", USERS, url);
+      const code = randomUUID();
+      codes.set(code, { user: as, nonce: "", challenge: query.get("code_challenge")! });
+      const target = new URL(query.get("redirect_uri")!);
+      target.searchParams.set("code", code);
+      target.searchParams.set("state", query.get("state")!);
+      return redirect(response, target.toString());
+    }
+    case "/login.microsoftonline.com/consumers/oauth2/v2.0/token": {
+      const form = new URLSearchParams(body);
+      const code = codes.get(form.get("code") ?? "");
+      codes.delete(form.get("code") ?? "");
+      const challenge = createHash("sha256")
+        .update(form.get("code_verifier") ?? "")
+        .digest("base64url");
+      if (!code || code.challenge !== challenge) {
+        response.writeHead(400, { "Content-Type": "application/json" });
+        return response.end('{"error":"invalid_grant"}');
+      }
+      return json(response, { access_token: code.user, refresh_token: `refresh-${code.user}` });
+    }
+    case "/user.auth.xboxlive.com/user/authenticate":
+      return json(response, xboxToken(JSON.parse(body).Properties.RpsTicket.slice(2), ""));
+    case "/xsts.auth.xboxlive.com/xsts/authorize": {
+      const name = JSON.parse(body).Properties.UserTokens[0];
+      return json(response, xboxToken(name, `xuid-${name}`));
+    }
+    case "/profile.xboxlive.com/users/me/profile/settings": {
+      const name = request.headers.authorization?.split(";")[1];
+      return json(response, {
+        profileUsers: [{ settings: [{ id: "Gamertag", value: `${name} X` }] }],
+      });
+    }
+    case "/userstats.xboxlive.com/batch":
+      return json(response, {
+        statlistscollection: [
+          {
+            stats: XBOX_TITLES.map(({ titleId, minutes }) => ({
+              name: "MinutesPlayed",
+              titleid: titleId,
+              ...(minutes ? { value: String(minutes) } : {}),
+            })),
+          },
+        ],
+      });
     // Pilotage : /control/playing?user=bob&appid=553850 (sans appid : arrête de jouer)
     case "/control/playing": {
       const id = STEAM[query.get("user") ?? ""]!;
@@ -203,6 +311,13 @@ createServer(async (request, response) => {
     case "/twitch/token":
       return json(response, { access_token: "mock", expires_in: 3600 });
     case "/igdb/games": {
+      const exact = [...body.matchAll(/name ~ "([^"]*)"/g)].map((match) => match[1]!.toLowerCase());
+      if (exact.length) {
+        return json(
+          response,
+          GAMES.filter((game) => exact.includes(game.name.toLowerCase())).map(toIgdb),
+        );
+      }
       const search = /search "([^"]*)"/.exec(body)?.[1]?.toLowerCase();
       const ids = /where id = \(([^)]*)\)/.exec(body)?.[1]?.split(",").map(Number);
       const found = GAMES.filter((game) =>
@@ -211,6 +326,7 @@ createServer(async (request, response) => {
       return json(response, found.map(toIgdb));
     }
     case "/igdb/external_games": {
+      if (!body.includes("external_game_source = 1 ")) return json(response, []);
       const uids = [...body.matchAll(/"(\d+)"/g)].map((match) => match[1]);
       return json(
         response,
@@ -226,6 +342,31 @@ createServer(async (request, response) => {
         GAMES.slice(0, 7).map((game) => ({ game_id: game.id, value: 100 - game.id })),
       );
     default:
+      if (url.pathname.startsWith("/titlehub.xboxlive.com/")) {
+        return json(response, {
+          titles: XBOX_TITLES.map(({ minutes: _minutes, ...title }) => ({
+            ...title,
+            titleHistory: { lastTimePlayed: "2026-12-01T20:00:00Z" },
+          })),
+        });
+      }
+      if (url.pathname.startsWith("/achievements.xboxlive.com/")) {
+        return json(response, {
+          achievements: ACHIEVEMENTS.map((item, index) => ({
+            id: String(index + 1),
+            name: item.displayName,
+            description: item.description,
+            isSecret: item.hidden === 1,
+            progressState: index < 1 ? "Achieved" : "NotStarted",
+            progression: {
+              timeUnlocked: index < 1 ? "2026-12-01T21:00:00Z" : "0001-01-01T00:00:00Z",
+            },
+            rarity: { currentPercentage: item.rare },
+            rewards: [{ type: "Gamerscore", value: "20" }],
+          })),
+          pagingInfo: { continuationToken: null },
+        });
+      }
       return response.writeHead(404).end();
   }
 }).listen(PORT, () => console.warn(`Services simulés : ${ORIGIN}`));

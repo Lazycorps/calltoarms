@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import type { LibraryEntry, PlayerCard, PresenceDTO, Relation } from "#shared/types/api";
+import type { LibrarySummary, PlayerCard, PresenceDTO, Relation } from "#shared/types/api";
 interface PlayerPage extends PlayerCard {
   bio: string | null;
   memberSince: string;
   relation: Relation;
   presence: PresenceDTO | null;
-  library: LibraryEntry[] | null;
+  library: LibrarySummary | null;
 }
 const route = useRoute();
 const { t } = useI18n();
 const live = useLiveStore();
 const { start } = useCompose();
 const { busy, run } = useAction();
-const { month, hours } = useFormat();
+const { month } = useFormat();
 const {
   data: player,
   error,
@@ -22,6 +22,7 @@ const {
 );
 if (error.value) throw createError({ statusCode: 404, fatal: true });
 useLiveRefresh(["friends", "presence"], refresh);
+useLiveRefresh(["library"], refresh, () => player.value!.id);
 const { items } = usePlayerActions(() => ({
   ...player.value!,
   muted: live.friends.find((friend) => friend.id === player.value!.id)?.muted,
@@ -58,7 +59,15 @@ useHead({ title: () => `${player.value?.displayName ?? ""} - Calltoarms` });
           @click="start({ friendId: player.id })"
         />
         <UButton
-          v-else-if="player.relation === 'outgoing'"
+          v-if="player.relation === 'friend' && player.library"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-scale"
+          :label="$t('compare.title')"
+          :to="`/u/${player.username}/compare`"
+        />
+        <UButton
+          v-if="player.relation === 'outgoing'"
           color="neutral"
           variant="subtle"
           :label="$t('friends.cancelRequest')"
@@ -66,7 +75,7 @@ useHead({ title: () => `${player.value?.displayName ?? ""} - Calltoarms` });
           @click="cancel"
         />
         <UButton
-          v-else
+          v-else-if="player.relation !== 'friend'"
           icon="i-lucide-user-plus"
           :label="player.relation === 'incoming' ? $t('player.respond') : $t('friends.add')"
           :loading="busy"
@@ -94,13 +103,22 @@ useHead({ title: () => `${player.value?.displayName ?? ""} - Calltoarms` });
     <section>
       <SectionHead :title="$t('player.library')" />
       <p v-if="!player.library" class="text-muted">{{ $t("player.libraryHidden") }}</p>
-      <p v-else-if="!player.library.length" class="text-muted">{{ $t("player.libraryEmpty") }}</p>
-      <div v-else class="cover-grid">
-        <GameTile
-          v-for="game in player.library"
-          :key="game.id"
-          :game="game"
-          :detail="$t('games.playtimeShort', { h: hours(game.playtimeMinutes) })"
+      <div v-else class="grid gap-7">
+        <p v-if="!player.library.games" class="text-muted">{{ $t("player.libraryEmpty") }}</p>
+        <LibraryFigures v-else :totals="player.library" />
+        <GameShelf
+          v-if="player.library.lastPlayed.length"
+          :games="player.library.lastPlayed"
+          :compare-with="player.relation === 'friend' ? player.username : undefined"
+        />
+        <UButton
+          class="justify-self-start"
+          size="lg"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-library-big"
+          :label="player.relation === 'self' ? $t('hub.openMine') : $t('hub.open')"
+          :to="`/u/${player.username}/library`"
         />
       </div>
     </section>

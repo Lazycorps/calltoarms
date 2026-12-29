@@ -1,4 +1,9 @@
-export type Platform = "steam" | "playstation" | "xbox";
+/** Plateformes qu'un compte peut relier */
+export const LINKED_PLATFORMS = ["steam", "playstation", "xbox"] as const;
+export type LinkedPlatform = (typeof LINKED_PLATFORMS)[number];
+/** Les autres n'existent qu'en ajout manuel */
+export const PLATFORMS = [...LINKED_PLATFORMS, "nintendo", "epic", "gog", "other"] as const;
+export type Platform = (typeof PLATFORMS)[number];
 
 export type NotificationType =
   | "friend_request"
@@ -144,19 +149,150 @@ export interface MeDTO {
   presence: PresenceDTO | null;
 }
 
+export interface AchievementProgress {
+  unlocked: number;
+  total: number;
+}
+
+/** Tous les succès d'un jeu sont-ils obtenus ? */
+export const hasAllAchievements = (progress: AchievementProgress | null): boolean =>
+  progress !== null && progress.unlocked === progress.total;
+
+/** Exemplaire d'un jeu sur une plateforme */
+export interface LibraryCopy {
+  platform: Platform;
+  playtimeMinutes: number;
+  /** Ajouté à la main par le joueur */
+  manual: boolean;
+  /** Absent de la dernière synchronisation : gardé, mais plus possédé */
+  missing: boolean;
+}
+
 export interface LibraryEntry extends GameCard {
   playtimeMinutes: number;
   recentMinutes: number;
   lastPlayedAt: string | null;
-  platforms: Platform[];
+  copies: LibraryCopy[];
+  /** Fin du jeu, s'il est marqué terminé par le joueur ; indépendant des succès */
+  finishedAt: string | null;
+  /** Dernier succès, s'ils sont tous obtenus */
+  completedAt: string | null;
+  achievements: AchievementProgress | null;
+}
+
+/** Succès vu par un joueur ; `secret` : textes masqués tant qu'il ne l'a pas obtenu */
+export interface AchievementDTO {
+  key: string;
+  name: string | null;
+  description: string | null;
+  iconUrl: string | null;
+  secret: boolean;
+  rarity: number | null;
+  points: number | null;
+  unlocked: boolean;
+  unlockedAt: string | null;
+  /** Seulement en comparaison avec un ami */
+  friendUnlocked?: boolean;
+}
+
+export interface AchievementSetDTO {
+  platform: Platform;
+  /** null : ce joueur n'a pas le jeu sur cette plateforme */
+  mine: AchievementProgress | null;
+  friend: AchievementProgress | null;
+  achievements: AchievementDTO[];
+}
+
+export interface AchievementHighlight {
+  game: GameCard;
+  platform: Platform;
+  name: string;
+  description: string | null;
+  iconUrl: string | null;
+  rarity: number | null;
+  unlockedAt: string | null;
+}
+
+export interface LibraryTotals {
+  games: number;
+  playtimeMinutes: number;
+  unlocked: number;
+  /** Marqués terminés, ou dont tous les succès sont obtenus */
+  finished: number;
+  /** Jeux dont tous les succès sont obtenus */
+  completed: number;
+}
+
+export interface LibraryStats extends LibraryTotals {
+  platforms: { platform: Platform; games: number; playtimeMinutes: number }[];
+  recent: AchievementHighlight[];
+  rarest: AchievementHighlight[];
+}
+
+/** Aperçu d'une bibliothèque, sur le profil */
+export interface LibrarySummary extends LibraryTotals {
+  lastPlayed: LibraryEntry[];
+}
+
+export interface PlayDay {
+  /** Jour civil, dans le fuseau du joueur */
+  day: string;
+  minutes: number;
+}
+
+/** Espace dédié à la bibliothèque d'un joueur */
+export interface LibraryHubDTO {
+  player: PlayerCard;
+  isSelf: boolean;
+  presence: PresenceDTO | null;
+  library: LibraryEntry[];
+  stats: LibraryStats;
+  /** Temps joué sur les deux dernières semaines */
+  recentMinutes: number;
+  days: PlayDay[];
+}
+
+/** Ce qu'un joueur a fait sur un jeu en une journée */
+export interface JournalEntry {
+  day: string;
+  game: GameCard;
+  /** 0 : temps inconnu ce jour-là */
+  minutes: number;
+  unlocked: number;
+  /** Marqué terminé par le joueur */
+  finished: boolean;
+  /** Dernier succès du jeu obtenu ce jour-là */
+  completed: boolean;
+  /** Les plus rares ; les secrets d'un ami sont comptés sans être nommés */
+  achievements: { key: string; name: string; iconUrl: string | null; rarity: number | null }[];
+}
+
+export interface JournalPage {
+  entries: JournalEntry[];
+  /** À renvoyer pour lire la suite ; null : fin du journal */
+  before: string | null;
+}
+
+export interface CompareSide {
+  playtimeMinutes: number;
+  achievements: AchievementProgress | null;
+}
+
+export interface CompareDTO {
+  player: PlayerCard;
+  mine: LibraryTotals;
+  theirs: LibraryTotals;
+  games: { game: GameCard; mine: CompareSide; theirs: CompareSide }[];
 }
 
 export interface PlatformAccountDTO {
-  platform: Platform;
+  platform: LinkedPlatform;
   displayName: string | null;
   profileUrl: string | null;
   isPrivate: boolean;
-  syncStatus: "pending" | "ok" | "error";
+  /** `reconnect` : autorisation expirée ; `unlinked` : délié, données gardées */
+  syncStatus: "pending" | "ok" | "error" | "reconnect" | "unlinked";
   lastSyncAt: string | null;
   games: number;
+  achievements: number;
 }

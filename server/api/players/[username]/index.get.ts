@@ -1,10 +1,11 @@
 import { defineApi } from "~~/server/utils/api";
-import { getLibrary } from "~~/server/utils/services/gameService";
+import { getLibrarySummary } from "~~/server/utils/services/libraryService";
 import {
   findVisiblePlayer,
   getFriendsPresence,
   getOwnPresence,
   getRelation,
+  seesLibrary,
   toPlayerCard,
 } from "~~/server/utils/services/visibilityService";
 
@@ -15,7 +16,6 @@ export default defineApi(async ({ event, user }) => {
   });
   const relation = await getRelation(user.id, player.id);
   const isSelf = relation === "self";
-  const seesLibrary = isSelf || (relation === "friend" && player.libraryVisibility === "friends");
   return {
     ...toPlayerCard(player),
     bio: player.bio,
@@ -24,6 +24,6 @@ export default defineApi(async ({ event, user }) => {
     presence: isSelf
       ? await getOwnPresence(player.id)
       : ((await getFriendsPresence(user.id)).get(player.id) ?? null),
-    library: seesLibrary ? await getLibrary(player.id) : null,
+    library: seesLibrary(relation, player) ? await getLibrarySummary(player.id) : null,
   };
 });

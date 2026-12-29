@@ -31,3 +31,8 @@ export function zonedToUtc(local: string, timeZone: string): Date {
 export function utcToZoned(date: Date, timeZone: string): string {
   return new Date(date.getTime() + offsetAt(date.getTime(), timeZone)).toISOString().slice(0, 16);
 }
+
+/** Jour civil ("2026-07-14") d'un instant dans un fuseau */
+export function dayIn(date: Date, timeZone: string): string {
+  return utcToZoned(date, timeZone).slice(0, 10);
+}

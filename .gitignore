@@ -7,6 +7,7 @@ dist
 .env.*
 !.env.example
 !.env.mock
+!.env.login
 *.log
 test-results
 playwright-report

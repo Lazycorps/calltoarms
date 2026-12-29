@@ -37,6 +37,11 @@ export function usePlayerActions(player: () => PlayerCard & { muted?: boolean })
     isFriend.value
       ? [
           {
+            label: t("hub.open"),
+            icon: "i-lucide-library-big",
+            to: `/u/${player().username}/library`,
+          },
+          {
             label: t(player().muted ? "friends.unmute" : "friends.mute"),
             icon: player().muted ? "i-lucide-bell" : "i-lucide-bell-off",
             onSelect: () => void mute(),

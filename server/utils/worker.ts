@@ -1,9 +1,10 @@
 import type { PgBoss } from "pg-boss";
 import type { JobPayloads } from "./jobs";
+import { syncAchievements } from "./services/achievementService";
 import { expireCalls } from "./services/callService";
 import { computeTrends, rematchGames } from "./services/gameService";
 import { deliverPush } from "./services/notificationService";
-import { scheduleSteamSyncs, syncSteamLibrary } from "./services/platformService";
+import { schedulePlatformSyncs, syncLibrary } from "./services/platformService";
 import { pollSteamPresence } from "./services/presenceService";
 import { sendReminders } from "./services/sessionService";
 import { purgeOldData } from "./services/userService";
@@ -15,7 +16,7 @@ const SCHEDULED: { name: string; cron: string; run: () => Promise<unknown> }[] =
   { name: "every-minute-presence", cron: "* * * * *", run: () => pollSteamPresence() },
   { name: "daily-trends", cron: "10 4 * * *", run: computeTrends },
   { name: "daily-rematch", cron: "30 4 * * *", run: rematchGames },
-  { name: "daily-steam-sync", cron: "0 5 * * *", run: scheduleSteamSyncs },
+  { name: "daily-platform-sync", cron: "0 5 * * *", run: schedulePlatformSyncs },
   { name: "daily-purge", cron: "30 3 * * *", run: purgeOldData },
 ];
 
@@ -23,14 +24,22 @@ export async function startWorker(boss: PgBoss): Promise<void> {
   await boss.work<JobPayloads["push"]>("push", { pollingIntervalSeconds: 1 }, async (jobs) => {
     for (const job of jobs) await deliverPush(job.data.notificationIds);
   });
-  await boss.work<JobPayloads["steam-sync"]>(
-    "steam-sync",
+  await boss.work<JobPayloads["platform-sync"]>(
+    "platform-sync",
     { pollingIntervalSeconds: 2 },
     async (jobs) => {
       for (const { data } of jobs) {
-        await pollSteamPresence(data.userId);
-        await syncSteamLibrary(data.userId);
+        if (data.platform === "steam") await pollSteamPresence(data.userId);
+        await syncLibrary(data.userId, data.platform);
       }
+    },
+  );
+  // File séparée : la bibliothèque s'affiche sans attendre les succès, plus longs à lire
+  await boss.work<JobPayloads["achievement-sync"]>(
+    "achievement-sync",
+    { pollingIntervalSeconds: 2 },
+    async (jobs) => {
+      for (const { data } of jobs) await syncAchievements(data.userId, data.platform);
     },
   );
   for (const { name, cron, run } of SCHEDULED) {

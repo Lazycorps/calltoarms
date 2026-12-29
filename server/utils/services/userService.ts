@@ -137,6 +137,9 @@ export async function exportUserData(current: AuthUser) {
     blocks,
     platforms,
     library,
+    achievements,
+    playtime,
+    finished,
     activity,
     calls,
     callResponses,
@@ -153,13 +156,60 @@ export async function exportUserData(current: AuthUser) {
         .where(or(eq(schema.friendship.userAId, id), eq(schema.friendship.userBId, id))),
     ),
     pick(db.select().from(schema.block).where(eq(schema.block.blockerId, id))),
-    pick(db.select().from(schema.platformAccount).where(eq(schema.platformAccount.userId, id))),
+    db
+      .select()
+      .from(schema.platformAccount)
+      .where(eq(schema.platformAccount.userId, id))
+      // Les jetons ouvrent un compte extérieur : jamais dans un fichier téléchargé
+      .then((rows) => rows.map(({ credentials: _credentials, ...row }) => row)),
     pick(
       db
         .select({ game: schema.game.name, entry: schema.userGame })
         .from(schema.userGame)
         .innerJoin(schema.game, eq(schema.game.id, schema.userGame.gameId))
         .where(eq(schema.userGame.userId, id)),
+    ),
+    pick(
+      db
+        .select({
+          game: schema.game.name,
+          platform: schema.achievementSet.platform,
+          achievement: schema.achievement.name,
+          unlockedAt: schema.userAchievement.unlockedAt,
+        })
+        .from(schema.userAchievement)
+        .innerJoin(
+          schema.achievement,
+          and(
+            eq(schema.achievement.setId, schema.userAchievement.setId),
+            eq(schema.achievement.key, schema.userAchievement.key),
+          ),
+        )
+        .innerJoin(
+          schema.achievementSet,
+          eq(schema.achievementSet.id, schema.userAchievement.setId),
+        )
+        .innerJoin(schema.game, eq(schema.game.id, schema.achievementSet.gameId))
+        .where(eq(schema.userAchievement.userId, id)),
+    ),
+    pick(
+      db
+        .select({
+          game: schema.game.name,
+          platform: schema.playtimeDay.platform,
+          day: schema.playtimeDay.day,
+          minutes: schema.playtimeDay.minutes,
+        })
+        .from(schema.playtimeDay)
+        .innerJoin(schema.game, eq(schema.game.id, schema.playtimeDay.gameId))
+        .where(eq(schema.playtimeDay.userId, id)),
+    ),
+    pick(
+      db
+        .select({ game: schema.game.name, finishedAt: schema.finishedGame.finishedAt })
+        .from(schema.finishedGame)
+        .innerJoin(schema.game, eq(schema.game.id, schema.finishedGame.gameId))
+        .where(eq(schema.finishedGame.userId, id)),
     ),
     pick(db.select().from(schema.playActivity).where(eq(schema.playActivity.userId, id))),
     pick(db.select().from(schema.call).where(eq(schema.call.hostId, id))),
@@ -179,6 +229,9 @@ export async function exportUserData(current: AuthUser) {
     blocks,
     platforms,
     library,
+    achievements,
+    playtime,
+    finished,
     activity,
     calls,
     callResponses,

@@ -17,6 +17,17 @@ pnpm dev:mock   # second terminal : http://localhost:3000
 La page de connexion simulée propose alice, bob, carol, dave et admin (modération).
 Pour simuler un jeu lancé : `http://localhost:4010/control/playing?user=bob&appid=553850`.
 
+`dev:mock` ignore `.env` : son catalogue est fictif, sans jaquettes.
+
+## Vrais jeux, connexion simulée
+
+Avec les clés Twitch (et Steam) dans `.env`, pour travailler sans configurer Logto :
+
+```bash
+pnpm mock        # premier terminal
+pnpm dev:login   # second terminal
+```
+
 ## Avec les vrais services
 
 Copier `.env.example` en `.env` et le remplir, puis `pnpm dev`.
@@ -26,6 +37,9 @@ Copier `.env.example` en `.env` et le remplir, puis `pnpm dev`.
   dans « Sign-in experience ». Ce réglage est commun à toutes les applications du serveur Logto.
 - **Steam** : clé Web API, au nom de domaine de l'application.
 - **IGDB** : application Twitch (client ID et secret). Usage non commercial seulement.
+- **Xbox** : application Microsoft Entra, redirection de type « Web » (voir `.env.example`), et
+  `PLATFORM_TOKEN_KEY` générée par `pnpm platform:key`. L'API n'est pas officielle : elle peut cesser
+  de fonctionner, les données déjà lues restent affichées.
 - **Push** : `pnpm push:keys`.
 
 ## Vérifier
@@ -36,6 +50,15 @@ pnpm test:integration        # base calltoarms_test (createdb, comme ci-dessus)
 pnpm build && pnpm test:e2e  # base calltoarms_mock, services simulés
 ```
 
+## Données des plateformes
+
+Jeux, temps de jeu et succès sont copiés dans PostgreSQL ; les écrans lisent cette copie. Une
+synchronisation ajoute et met à jour, elle n'efface jamais. Un joueur qui délie un compte choisit de
+garder ou d'effacer ce qui en vient.
+
+Les plateformes ne donnent qu'un temps de jeu total : `playtime_day` note ce qui s'ajoute à chaque
+synchronisation. L'historique commence donc à la liaison du compte.
+
 ## Déployer sur Coolify
 
 1. Une base PostgreSQL. Ne pas passer par un pooler en mode transaction (`LISTEN` en dépend).
@@ -43,5 +66,16 @@ pnpm build && pnpm test:e2e  # base calltoarms_mock, services simulés
    - `APP_ROLE=web`, avec le domaine, port 3000 ; une seule instance ;
    - `APP_ROLE=worker`, sans domaine ; une seule instance.
 3. Les migrations s'appliquent au démarrage.
+
+### Sauvegardes
+
+Dans Coolify, ouvrir la base PostgreSQL, onglet « Backups » : une sauvegarde quotidienne vers un
+stockage S3 extérieur au serveur. Pour restaurer, dans une base vide, application arrêtée :
+
+```bash
+pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" sauvegarde.dmp
+```
+
+Essayer une restauration avant d'ouvrir au public. `PLATFORM_TOKEN_KEY` se garde à part des sauvegardes.
 
 Pour devenir administrateur, mettre son User ID Logto dans `ADMIN_SUBJECTS`, puis se reconnecter.

@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -14,7 +15,12 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { NotificationData, NotificationType } from "../../shared/types/api";
+import {
+  LINKED_PLATFORMS,
+  type NotificationData,
+  type NotificationType,
+  PLATFORMS,
+} from "../../shared/types/api";
 
 export const calltoarms = pgSchema("calltoarms");
 
@@ -124,12 +130,10 @@ const gameRef = () =>
     .notNull()
     .references(() => game.id, { onDelete: "cascade" });
 
-const PLATFORMS = ["steam", "playstation", "xbox"] as const;
-
 export const gameExternalId = calltoarms.table(
   "game_external_id",
   {
-    platform: text({ enum: PLATFORMS }).notNull(),
+    platform: text({ enum: LINKED_PLATFORMS }).notNull(),
     externalId: text().notNull(),
     gameId: gameRef(),
   },
@@ -172,22 +176,28 @@ export const platformAccount = calltoarms.table(
   {
     id: uuid().primaryKey().defaultRandom(),
     userId: userRef(),
-    platform: text({ enum: PLATFORMS }).notNull(),
+    platform: text({ enum: LINKED_PLATFORMS }).notNull(),
     externalId: text().notNull(),
     displayName: text(),
     avatarUrl: text(),
     profileUrl: text(),
     /** Bibliothèque illisible : profil ou détails de jeu privés */
     isPrivate: boolean().default(false).notNull(),
-    syncStatus: text({ enum: ["pending", "ok", "error"] })
+    /** `reconnect` : autorisation expirée ; `unlinked` : délié, données gardées */
+    syncStatus: text({ enum: ["pending", "ok", "error", "reconnect", "unlinked"] })
       .default("pending")
       .notNull(),
+    /** Jetons chiffrés par `secretBox`, jamais renvoyés au client */
+    credentials: text(),
     lastSyncAt: at(),
     nextPresenceAt: createdAt(),
     createdAt: createdAt(),
   },
   (t) => [
-    uniqueIndex("platform_account_external").on(t.platform, t.externalId),
+    // Un compte délié dont les données sont gardées ne bloque pas un autre joueur
+    uniqueIndex("platform_account_external")
+      .on(t.platform, t.externalId)
+      .where(sql`${t.syncStatus} <> 'unlinked'`),
     uniqueIndex("platform_account_user").on(t.userId, t.platform),
     index("platform_account_presence").on(t.platform, t.nextPresenceAt),
   ],
@@ -202,10 +212,112 @@ export const userGame = calltoarms.table(
     playtimeMinutes: integer().default(0).notNull(),
     recentMinutes: integer().default(0).notNull(),
     lastPlayedAt: at(),
+    /** Ajouté à la main ; reste vrai si une synchronisation le retrouve ensuite */
+    manual: boolean().default(false).notNull(),
+    /** Absent de la bibliothèque depuis cette synchronisation : gardé, jamais effacé */
+    missingSince: at(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.gameId, t.platform] }),
     index("user_game_game").on(t.gameId),
+  ],
+);
+
+/** Jeux que le joueur dit avoir terminés, quels que soient ses succès et la plateforme */
+export const finishedGame = calltoarms.table(
+  "finished_game",
+  { userId: userRef(), gameId: gameRef(), finishedAt: createdAt() },
+  (t) => [primaryKey({ columns: [t.userId, t.gameId] }), index("finished_game_game").on(t.gameId)],
+);
+
+/**
+ * Temps joué par jour, dans le fuseau du joueur. Les plateformes ne donnent qu'un total : chaque
+ * synchronisation note ce qui s'est ajouté depuis la précédente.
+ */
+export const playtimeDay = calltoarms.table(
+  "playtime_day",
+  {
+    userId: userRef(),
+    day: date({ mode: "string" }).notNull(),
+    gameId: gameRef(),
+    platform: text({ enum: LINKED_PLATFORMS }).notNull(),
+    minutes: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.day, t.gameId, t.platform] }),
+    index("playtime_day_game").on(t.gameId),
+  ],
+);
+
+// ---------------------------------------------------------------- Succès
+
+/** Liste des succès d'un jeu sur une plateforme, commune à tous les joueurs */
+export const achievementSet = calltoarms.table(
+  "achievement_set",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    platform: text({ enum: LINKED_PLATFORMS }).notNull(),
+    externalId: text().notNull(),
+    gameId: gameRef(),
+    total: integer().default(0).notNull(),
+    /** Null : liste jamais lue */
+    refreshedAt: at(),
+  },
+  (t) => [
+    uniqueIndex("achievement_set_external").on(t.platform, t.externalId),
+    index("achievement_set_game").on(t.gameId),
+  ],
+);
+
+const setRef = () =>
+  integer()
+    .notNull()
+    .references(() => achievementSet.id, { onDelete: "cascade" });
+
+export const achievement = calltoarms.table(
+  "achievement",
+  {
+    setId: setRef(),
+    key: text().notNull(),
+    position: integer().notNull(),
+    name: text().notNull(),
+    description: text(),
+    iconUrl: text(),
+    hidden: boolean().default(false).notNull(),
+    rarity: real(),
+    points: integer(),
+  },
+  (t) => [primaryKey({ columns: [t.setId, t.key] })],
+);
+
+/** Avancement d'un joueur. `mark` change quand il a rejoué : ses succès sont alors relus. */
+export const userAchievementSet = calltoarms.table(
+  "user_achievement_set",
+  {
+    userId: userRef(),
+    setId: setRef(),
+    unlocked: integer().default(0).notNull(),
+    lastPlayedAt: at(),
+    mark: text().notNull(),
+    syncedMark: text(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.setId] }),
+    index("user_achievement_set_set").on(t.setId),
+  ],
+);
+
+/** Succès obtenus seulement */
+export const userAchievement = calltoarms.table(
+  "user_achievement",
+  { userId: userRef(), setId: integer().notNull(), key: text().notNull(), unlockedAt: at() },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.setId, t.key] }),
+    foreignKey({
+      columns: [t.setId, t.key],
+      foreignColumns: [achievement.setId, achievement.key],
+    }).onDelete("cascade"),
+    index("user_achievement_recent").on(t.userId, t.unlockedAt),
   ],
 );
 
@@ -226,7 +338,7 @@ export const presence = calltoarms.table(
   "presence",
   {
     userId: userRef(),
-    source: text({ enum: ["steam", "manual"] }).notNull(),
+    source: text({ enum: [...LINKED_PLATFORMS, "manual"] }).notNull(),
     state: text({ enum: ["playing", "available"] }).notNull(),
     gameId: integer().references(() => game.id, { onDelete: "set null" }),
     note: text(),
@@ -243,6 +355,7 @@ export const playActivity = calltoarms.table(
     id: uuid().primaryKey().defaultRandom(),
     userId: userRef(),
     gameId: gameRef(),
+    source: text({ enum: LINKED_PLATFORMS }).default("steam").notNull(),
     startedAt: createdAt(),
     endedAt: at(),
   },

@@ -1,0 +1,14 @@
+import type { LinkedPlatform } from "../../shared/types/api";
+import { steam } from "./steam";
+import type { PlatformConnector } from "./types";
+import { xbox } from "./xbox";
+
+const CONNECTORS: Partial<Record<LinkedPlatform, PlatformConnector>> = { steam, xbox };
+
+export const connectorFor = (platform: LinkedPlatform) => CONNECTORS[platform] ?? null;
+
+/** Plateformes dont les clés sont en place sur ce serveur */
+export const availablePlatforms = (): LinkedPlatform[] =>
+  Object.values(CONNECTORS)
+    .filter((connector) => connector.configured())
+    .map((connector) => connector.platform);

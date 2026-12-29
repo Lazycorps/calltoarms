@@ -8,6 +8,27 @@
       "when": 1798550126644,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798555245684,
+      "tag": "0001_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798556845969,
+      "tag": "0002_playtime",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798557483880,
+      "tag": "0003_finished",
+      "breakpoints": true
     }
   ]
 }
