@@ -12,13 +12,14 @@ import {
   userGame,
 } from "../../database/schema";
 import { dayIn } from "../../../shared/utils/time";
-import { connectorFor } from "../../platforms";
+import { availablePlatforms, connectorFor } from "../../platforms";
 import {
   type PlatformAccess,
   PlatformAuthError,
   PlatformBusyError,
   type PlatformGame,
   type PlatformProfile,
+  ServiceAccountError,
 } from "../../platforms/types";
 import { type XboxCredentials, XboxLinkError, renewXbox } from "../../platforms/xbox";
 import { db } from "../drizzle";
@@ -27,6 +28,7 @@ import { enqueue } from "../jobs";
 import { publish } from "../realtime";
 import { seal, unseal } from "../secretBox";
 import { forgetFinished, resolveGames } from "./gameService";
+import { getPsnToken, isPsnReady, refusePsnToken } from "./psnAccountService";
 import { announceLibrary, getFriendIds } from "./visibilityService";
 
 /** Au-delà, le temps ajouté ne peut plus être attribué à un jour précis */
@@ -45,6 +47,12 @@ const setsOf = (platform: LinkedPlatform) =>
     .from(achievementSet)
     .where(eq(achievementSet.platform, platform));
 const secretContext = (userId: string, platform: LinkedPlatform) => `${userId}:${platform}`;
+
+/** Plateformes qu'un joueur peut relier maintenant */
+export async function listAvailablePlatforms(): Promise<LinkedPlatform[]> {
+  const psn = await isPsnReady();
+  return availablePlatforms().filter((platform) => platform !== "playstation" || psn);
+}
 
 export async function listPlatformAccounts(userId: string): Promise<PlatformAccountDTO[]> {
   const [accounts, games, unlocked] = await Promise.all([
@@ -193,7 +201,7 @@ export async function getAccess(
   userId: string,
   platform: LinkedPlatform,
 ): Promise<PlatformAccess | null> {
-  return await db.transaction(async (tx) => {
+  const access = await db.transaction(async (tx): Promise<PlatformAccess | null> => {
     const [account] = await tx
       .select()
       .from(platformAccount)
@@ -213,6 +221,9 @@ export async function getAccess(
     }
     return { externalId: account.externalId, authorization: credentials.authorization };
   });
+  // PlayStation se lit avec le compte de Calltoarms, jamais avec celui du joueur
+  if (access && platform === "playstation") access.authorization = await getPsnToken();
+  return access;
 }
 
 /** Enregistre l'échec d'une lecture. Les données déjà lues ne sont jamais touchées. */
@@ -221,6 +232,7 @@ export async function recordFailure(
   platform: LinkedPlatform,
   error: unknown,
 ): Promise<void> {
+  if (error instanceof ServiceAccountError) await refusePsnToken();
   const lost = error instanceof PlatformAuthError || error instanceof XboxLinkError;
   await db
     .update(platformAccount)
@@ -250,6 +262,8 @@ export async function syncLibrary(userId: string, platform: LinkedPlatform): Pro
     await announceLibrary(userId);
   }
 }
+
+const setIdOf = (item: PlatformGame) => item.achievementSet?.externalId ?? item.externalId;
 
 async function saveLibrary(
   userId: string,
@@ -295,8 +309,8 @@ async function saveLibrary(
         .onConflictDoUpdate({
           target: [userGame.userId, userGame.gameId, userGame.platform],
           set: {
-            // Temps saisi à la main : la plateforme ne peut que l'augmenter
-            playtimeMinutes: sql`case when ${userGame.manual}
+            // Temps saisi à la main, ou devenu privé : la plateforme ne peut que l'augmenter
+            playtimeMinutes: sql`case when ${userGame.manual} or ${excluded("playtimeMinutes")} = 0
               then greatest(${userGame.playtimeMinutes}, ${excluded("playtimeMinutes")})
               else ${excluded("playtimeMinutes")} end`,
             recentMinutes: excluded("recentMinutes"),
@@ -305,16 +319,19 @@ async function saveLibrary(
           },
         });
     }
-    await tx
-      .update(userGame)
-      .set({ missingSince: new Date() })
-      .where(
-        and(
-          isSynced(userId, platform),
-          isNull(userGame.missingSince),
-          notInArray(userGame.gameId, [...totals.keys()]),
-        ),
-      );
+    // PSN liste des jeux joués, pas possédés : un absent est masqué ou privé, jamais retiré
+    if (platform !== "playstation") {
+      await tx
+        .update(userGame)
+        .set({ missingSince: new Date() })
+        .where(
+          and(
+            isSynced(userId, platform),
+            isNull(userGame.missingSince),
+            notInArray(userGame.gameId, [...totals.keys()]),
+          ),
+        );
+    }
     for (let i = 0; i < played.length; i += 1000) {
       const part = played.slice(i, i + 1000);
       const sets = await tx
@@ -322,7 +339,7 @@ async function saveLibrary(
         .values(
           part.map((item) => ({
             platform,
-            externalId: item.externalId,
+            externalId: setIdOf(item),
             gameId: ids.get(item.externalId)!,
           })),
         )
@@ -337,9 +354,11 @@ async function saveLibrary(
         .values(
           part.map((item) => ({
             userId,
-            setId: setIds.get(item.externalId)!,
+            setId: setIds.get(setIdOf(item))!,
             lastPlayedAt: item.lastPlayedAt,
-            mark: `${item.playtimeMinutes}:${item.lastPlayedAt?.getTime() ?? 0}`,
+            mark:
+              item.achievementSet?.mark ??
+              `${item.playtimeMinutes}:${item.lastPlayedAt?.getTime() ?? 0}`,
           })),
         )
         .onConflictDoUpdate({

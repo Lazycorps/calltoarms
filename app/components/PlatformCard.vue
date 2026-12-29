@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { LinkedPlatform, PlatformAccountDTO } from "#shared/types/api";
+import type { LinkedPlatform, PlatformAccountDTO, PsnLinkDTO } from "#shared/types/api";
 import { UnlinkDialog } from "#components";
 const props = defineProps<{
   platform: LinkedPlatform;
   account?: PlatformAccountDTO;
   available: boolean;
+  /** Liaison PlayStation commencée */
+  psnLink: PsnLinkDTO | null;
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useI18n();
@@ -71,6 +73,11 @@ async function erase() {
         {{ $t("settings.synced", { n: account.games, date: ago(account.lastSyncAt) }) }}
         {{ $t("settings.syncedAchievements", { n: account.achievements }) }}
       </p>
+      <PsnLinkForm
+        v-if="platform === 'playstation' && !active && available"
+        :pending="psnLink"
+        @changed="emit('changed')"
+      />
       <div class="flex flex-wrap gap-2">
         <UButton
           v-if="active"
@@ -81,7 +88,7 @@ async function erase() {
           @click="sync"
         />
         <UButton
-          v-else-if="available"
+          v-else-if="available && platform !== 'playstation'"
           external
           :to="`/api/platforms/${platform}/link`"
           :icon="platformIcon(platform)"
@@ -108,7 +115,13 @@ async function erase() {
     <template v-else>
       <p class="text-muted">{{ $t(`settings.${platform}Intro`) }}</p>
       <p>{{ $t(`settings.${platform}Public`) }}</p>
+      <PsnLinkForm
+        v-if="platform === 'playstation'"
+        :pending="psnLink"
+        @changed="emit('changed')"
+      />
       <UButton
+        v-else
         class="justify-self-start"
         external
         :to="`/api/platforms/${platform}/link`"

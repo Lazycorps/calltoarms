@@ -1,4 +1,4 @@
-// Simule Logto, Steam, Xbox et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
+// Simule Logto, Steam, Xbox, PlayStation et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
 import { createHash, randomUUID } from "node:crypto";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
@@ -8,7 +8,7 @@ const ORIGIN = `http://localhost:${PORT}`;
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "mock", alg: "RS256", use: "sig" };
 
-const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "admin"];
+const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "gina", "admin"];
 const STEAM: Record<string, string> = {
   alice: "76561190000000001",
   bob: "76561190000000002",
@@ -65,6 +65,27 @@ const XBOX_TITLES = [
   { titleId: "2", name: "Hollow Knight", devices: ["Xbox360"], minutes: null },
   { titleId: "3", name: "Jeu d'un autre magasin", devices: ["Win32"], minutes: null },
 ];
+/** « À propos » de chaque profil PSN simulé, modifiable par /control/psn-about */
+const psnAbout = new Map<string, string>();
+const psnGame = (name: string, titleId: string, concept: number, playDuration: string) => ({
+  name,
+  titleId,
+  concept: { id: concept },
+  category: "ps5_native_game",
+  playDuration,
+  lastPlayedDateTime: "2026-01-10T20:00:00Z",
+});
+const PSN_TROPHIES = [
+  { trophyId: 0, trophyType: "platinum", trophyName: "Tout fini", trophyDetail: "Tout obtenir." },
+  { trophyId: 1, trophyType: "bronze", trophyName: "Démarrage", trophyDetail: "Lancer le jeu." },
+  {
+    trophyId: 2,
+    trophyType: "gold",
+    trophyName: "Chut",
+    trophyDetail: "Secret.",
+    trophyHidden: true,
+  },
+];
 const xboxToken = (token: string, xid: string) => ({
   Token: token,
   NotAfter: new Date(Date.now() + 16 * 3_600_000).toISOString(),
@@ -92,7 +113,12 @@ const toIgdb = (game: MockGame) => ({
   summary: `${game.name} : fiche de démonstration.`,
   first_release_date: Date.UTC(game.year, 5, 1) / 1000,
   genres: [{ name: "Action" }],
-  platforms: [{ name: "PC", abbreviation: "PC" }],
+  platforms: [
+    { id: 6, name: "PC", abbreviation: "PC" },
+    { id: 12, name: "Xbox 360", abbreviation: "X360" },
+    { id: 167, name: "PlayStation 5", abbreviation: "PS5" },
+    { id: 169, name: "Xbox Series X|S", abbreviation: "Series X|S" },
+  ],
   game_modes: game.modes,
   multiplayer_modes: game.max ? [{ onlinemax: game.max }] : [],
   total_rating_count: 100 - game.id,
@@ -300,6 +326,25 @@ createServer(async (request, response) => {
           },
         ],
       });
+    // ---- PlayStation Network, un seul compte dédié
+    case "/ca.account.sony.com/api/authz/v3/oauth/authorize":
+      return redirect(
+        response,
+        `com.scee.psxandroid.scecompcall://redirect/?${
+          request.headers.cookie?.includes("refuse") ? "error=login_required" : "code=v3.mock"
+        }`,
+      );
+    case "/ca.account.sony.com/api/authz/v3/oauth/token":
+      return json(response, {
+        access_token: "mock",
+        expires_in: 3600,
+        refresh_token: "mock",
+        refresh_token_expires_in: 60 * 86_400,
+      });
+    // Pilotage : /control/psn-about?user=bob&text=CTA-7K2P
+    case "/control/psn-about":
+      psnAbout.set(query.get("user") ?? "", query.get("text") ?? "");
+      return response.end("ok");
     // Pilotage : /control/playing?user=bob&appid=553850 (sans appid : arrête de jouer)
     case "/control/playing": {
       const id = STEAM[query.get("user") ?? ""]!;
@@ -325,6 +370,9 @@ createServer(async (request, response) => {
       );
       return json(response, found.map(toIgdb));
     }
+    case "/igdb/alternative_names":
+    case "/igdb/game_localizations":
+      return json(response, []);
     case "/igdb/external_games": {
       if (!body.includes("external_game_source = 1 ")) return json(response, []);
       const uids = [...body.matchAll(/"(\d+)"/g)].map((match) => match[1]);
@@ -341,7 +389,47 @@ createServer(async (request, response) => {
         response,
         GAMES.slice(0, 7).map((game) => ({ game_id: game.id, value: 100 - game.id })),
       );
-    default:
+    default: {
+      const profile = /\/userProfile\/v1\/users\/([^/]+)\/profile2$/.exec(url.pathname)?.[1];
+      if (profile === "me")
+        return json(response, { profile: { accountId: "psn-bot", onlineId: "CalltoarmsBot" } });
+      if (profile && USERS.includes(profile))
+        return json(response, { profile: { accountId: `psn-${profile}`, onlineId: profile } });
+      const player = /\/users\/psn-(\w+)\//.exec(url.pathname)?.[1];
+      if (url.pathname.endsWith("/profiles"))
+        return json(response, { onlineId: player, aboutMe: psnAbout.get(player ?? "") ?? "" });
+      if (url.pathname.includes("/gamelist/v2/"))
+        return json(response, {
+          titles: [
+            psnGame("Helldivers 2", "PPSA1_00", 101, "PT42H30M"),
+            psnGame("Rocket League", "PPSA2_00", 102, "PT3H"),
+          ],
+        });
+      if (url.pathname.endsWith("/titles/trophyTitles")) return json(response, { titles: [] });
+      if (url.pathname.endsWith("/trophyTitles"))
+        return json(response, {
+          trophyTitles: [
+            {
+              npServiceName: "trophy2",
+              npCommunicationId: "NPWR1_00",
+              trophyTitleName: "Helldivers 2",
+              trophyTitlePlatform: "PS5",
+              progress: 40,
+              lastUpdatedDateTime: "2026-01-10T20:00:00Z",
+            },
+          ],
+        });
+      if (url.pathname.endsWith("/trophyGroups/all/trophies"))
+        return json(response, {
+          trophies: player
+            ? PSN_TROPHIES.map(({ trophyId }) => ({
+                trophyId,
+                earned: trophyId === 1,
+                earnedDateTime: trophyId === 1 ? "2026-01-10T19:00:00Z" : undefined,
+                trophyEarnedRate: "12.5",
+              }))
+            : PSN_TROPHIES,
+        });
       if (url.pathname.startsWith("/titlehub.xboxlive.com/")) {
         return json(response, {
           titles: XBOX_TITLES.map(({ minutes: _minutes, ...title }) => ({
@@ -368,5 +456,6 @@ createServer(async (request, response) => {
         });
       }
       return response.writeHead(404).end();
+    }
   }
 }).listen(PORT, () => console.warn(`Services simulés : ${ORIGIN}`));

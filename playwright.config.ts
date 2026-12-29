@@ -33,6 +33,7 @@ export default defineConfig({
         TWITCH_TOKEN_URL: `${MOCK}/twitch/token`,
         IGDB_API_URL: `${MOCK}/igdb`,
         XBOX_MOCK_URL: MOCK,
+        PSN_MOCK_URL: MOCK,
       },
     },
   ],

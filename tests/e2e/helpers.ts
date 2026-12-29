@@ -1,13 +1,18 @@
 import { type Browser, type Page, expect } from "@playwright/test";
 
 /** Nouveau navigateur, connexion Logto simulée et inscription */
-export async function join(browser: Browser, name: string, path = "/home"): Promise<Page> {
+export async function join(
+  browser: Browser,
+  name: string,
+  path = "/home",
+  username = name,
+): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto(path);
   if (path.startsWith("/c/"))
     await page.getByRole("link", { name: "Se connecter pour répondre" }).click();
   await page.getByRole("link", { name, exact: true }).click();
-  await page.getByLabel("Pseudo").fill(name);
+  await page.getByLabel("Pseudo").fill(username);
   await page.getByLabel("J'accepte les conditions").check();
   await page.getByLabel("J'ai 16 ans").check();
   await page.getByRole("button", { name: "Créer mon profil" }).click();

@@ -1,5 +1,6 @@
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { platformAccount } from "../../server/database/schema";
+import { achievement, platformAccount } from "../../server/database/schema";
 import type { XboxCredentials } from "../../server/platforms/xbox";
 import { db, sqlClient } from "../../server/utils/drizzle";
 import { seal, unseal } from "../../server/utils/secretBox";
@@ -40,11 +41,15 @@ const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
       statlistscollection: [{ stats: [{ name: "MinutesPlayed", titleid: "1", value: "125" }] }],
     });
   }
+  // Comme Microsoft : la rareté n'est donnée qu'en version 4
+  const v4 = new Headers(init?.headers).get("x-xbl-contract-version") === "4";
+  const rarity = v4 ? { currentPercentage: 17.2 } : undefined;
   return Response.json({
     achievements: [
       {
         id: "1",
         name: "Début",
+        rarity,
         progressState: "Achieved",
         progression: { timeUnlocked: "2026-12-01T21:00:00Z" },
       },
@@ -94,6 +99,8 @@ it("renouvelle l'autorisation une seule fois, puis lit jeux et succès", async (
     ["Halo", 125, { unlocked: 1, total: 2 }],
     ["Vieux jeu", 0, null],
   ]);
+  const [first] = await db.select().from(achievement).where(eq(achievement.key, "1"));
+  expect(first!.rarity).toBeCloseTo(17.2);
 });
 it("autorisation révoquée : demande de reconnexion, données intactes", async () => {
   await platforms.syncLibrary(alice, "xbox");

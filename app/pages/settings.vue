@@ -7,6 +7,7 @@ import {
   type NotificationType,
   type PlatformAccountDTO,
   type PlayerCard,
+  type PsnLinkDTO,
 } from "#shared/types/api";
 const { t, te } = useI18n();
 const route = useRoute();
@@ -28,6 +29,7 @@ const setPrivacy = (changes: Partial<MeDTO>) => run(() => store.update(changes))
 const { data: platforms, refresh } = useLazyFetch<{
   available: LinkedPlatform[];
   accounts: PlatformAccountDTO[];
+  psnLink: PsnLinkDTO | null;
 }>("/api/platforms");
 /** Plateformes proposées sur ce serveur, et celles dont le joueur a des données */
 const cards = computed(() =>
@@ -120,7 +122,13 @@ useHead({ title: () => `${t("settings.title")} - Calltoarms` });
 
     <section class="grid gap-4">
       <h2 class="text-2xl font-semibold">{{ $t("settings.platforms") }}</h2>
-      <PlatformCard v-for="card in cards" :key="card.platform" v-bind="card" @changed="refresh" />
+      <PlatformCard
+        v-for="card in cards"
+        :key="card.platform"
+        v-bind="card"
+        :psn-link="platforms?.psnLink ?? null"
+        @changed="refresh"
+      />
       <p v-if="platforms && !cards.length" class="text-muted">
         {{ $t("settings.noPlatforms") }}
       </p>

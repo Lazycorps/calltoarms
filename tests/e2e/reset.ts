@@ -6,6 +6,6 @@ export default async function reset() {
   const url = /^DATABASE_URL=(.+)$/m.exec(readFileSync(".env.mock", "utf8"))![1]!.trim();
   if (!url.endsWith("/calltoarms_mock")) throw new Error("Base inattendue");
   const sql = postgres(url, { max: 1, onnotice: () => {} });
-  await sql`truncate calltoarms."user" cascade`;
+  await sql`truncate calltoarms."user", calltoarms.service_account cascade`;
   await sql.end();
 }

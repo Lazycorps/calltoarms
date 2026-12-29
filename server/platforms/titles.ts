@@ -6,12 +6,20 @@ export function cleanTitle(name: string): string {
   return name
     .replaceAll(/[™®©]/g, "")
     .replaceAll(
-      /\s*[([]?\b(?:for\s+)?(?:Windows(?:\s+1[01])?|Xbox\s+(?:One|360|Series\s+X\s*[|/&]\s*S)|PS[345]|PS\s?Vita|PlayStation\s?[345])\b[)\]]?(?:\s*&\s*PS5)?\s*$/gi,
+      /\s*[([]?\b(?:for\s+)?(?:Windows(?:\s+(?:1[01]|Edition))?|PC|Xbox\s+(?:One|360|Series\s+X\s*[|/&]\s*S)|PS[345]|PS\s?Vita|PlayStation\s?[345])\b[)\]]?(?:\s*&\s*PS5)?\s*$/gi,
       "",
     )
     .replaceAll(/\s+/g, " ")
     .replace(/\s*[-–:]\s*$/, "")
     .trim();
+}
+
+/** Année ajoutée au nom pour distinguer deux jeux : "Microsoft Flight Simulator (2020)" */
+export function splitYear(name: string): { name: string; year: number | null } {
+  const match = /^(.+?)\s*\(((?:19|20)\d\d)\)$/.exec(cleanTitle(name));
+  return match
+    ? { name: match[1]!, year: Number(match[2]) }
+    : { name: cleanTitle(name), year: null };
 }
 
 /** Clé de comparaison : sans accents, casse ni ponctuation */

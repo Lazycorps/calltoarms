@@ -130,12 +130,38 @@ const gameRef = () =>
     .notNull()
     .references(() => game.id, { onDelete: "cascade" });
 
+/** Compte de Calltoarms sur une plateforme, qui lit ce que les joueurs y montrent à tous */
+export const serviceAccount = calltoarms.table("service_account", {
+  platform: text({ enum: LINKED_PLATFORMS }).primaryKey(),
+  displayName: text(),
+  /** Jetons chiffrés par `secretBox` ; null : refusés, il faut en saisir de nouveaux */
+  credentials: text(),
+  expiresAt: at().notNull(),
+  /** false : arrêt d'urgence, plus aucun appel */
+  enabled: boolean().default(true).notNull(),
+  /** Administrateurs prévenus de l'expiration */
+  warnedAt: at(),
+  updatedAt: createdAt(),
+});
+
+/** Liaison PlayStation en attente : le code doit apparaître dans « À propos » du profil PSN */
+export const psnLink = calltoarms.table("psn_link", {
+  userId: userRef().primaryKey(),
+  externalId: text().notNull(),
+  displayName: text().notNull(),
+  avatarUrl: text(),
+  code: text().notNull(),
+  createdAt: createdAt(),
+});
+
 export const gameExternalId = calltoarms.table(
   "game_external_id",
   {
     platform: text({ enum: LINKED_PLATFORMS }).notNull(),
     externalId: text().notNull(),
     gameId: gameRef(),
+    /** Appareils de cette version : départage les fiches de même nom */
+    devices: text().array(),
   },
   (t) => [
     primaryKey({ columns: [t.platform, t.externalId] }),

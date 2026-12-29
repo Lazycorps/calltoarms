@@ -14,8 +14,10 @@ export type NotificationType =
   | "session_invite"
   | "session_confirmed"
   | "session_cancelled"
-  | "session_reminder";
+  | "session_reminder"
+  | "psn_expiring";
 
+/** Notifications réglables par le joueur ; `psn_expiring` ne concerne que les administrateurs */
 export const NOTIFICATION_TYPES: NotificationType[] = [
   "friend_request",
   "friend_accepted",
@@ -283,6 +285,27 @@ export interface CompareDTO {
   mine: LibraryTotals;
   theirs: LibraryTotals;
   games: { game: GameCard; mine: CompareSide; theirs: CompareSide }[];
+}
+
+/** Liaison PlayStation commencée : code à placer dans « À propos » */
+export interface PsnLinkDTO {
+  displayName: string;
+  avatarUrl: string | null;
+  code: string;
+}
+
+export interface PsnAccountDTO {
+  /** `missing` : aucun compte ; `refused` : jeton expiré ou rejeté par Sony */
+  status: "unconfigured" | "missing" | "ok" | "expiring" | "refused" | "stopped";
+  displayName: string | null;
+  expiresAt: string | null;
+}
+
+/** Ce que PSN laisse lire d'un joueur ; aucun contenu n'est montré ni enregistré */
+export interface PsnTrialDTO {
+  about: "readable" | "empty" | "hidden";
+  /** null : jeux et trophées privés */
+  library: { games: number; withPlaytime: number; withTrophies: number } | null;
 }
 
 export interface PlatformAccountDTO {

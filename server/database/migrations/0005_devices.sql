@@ -1,0 +1,1 @@
+ALTER TABLE "calltoarms"."game_external_id" ADD COLUMN "devices" text[];

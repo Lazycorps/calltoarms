@@ -109,6 +109,7 @@ const merge = () =>
         </li>
       </ul>
     </section>
+    <PsnAccountPanel />
     <UModal
       :open="merging !== null"
       :title="$t('admin.mergeTitle', { name: merging?.name ?? '' })"

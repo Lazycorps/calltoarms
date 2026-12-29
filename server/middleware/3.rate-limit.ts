@@ -13,6 +13,13 @@ const RULES: { name: string; method: string; path: RegExp; limit: number; window
   { name: "session", method: "POST", path: /^\/api\/sessions$/, limit: 10, windowMs: 10 * MINUTE },
   { name: "friend", method: "POST", path: /^\/api\/friends$/, limit: 30, windowMs: 10 * MINUTE },
   { name: "report", method: "POST", path: /^\/api\/reports$/, limit: 10, windowMs: 60 * MINUTE },
+  {
+    name: "psn",
+    method: "POST",
+    path: /^\/api\/platforms\/playstation\//,
+    limit: 10,
+    windowMs: 10 * MINUTE,
+  },
   { name: "sync", method: "POST", path: /^\/api\/platforms\//, limit: 5, windowMs: 10 * MINUTE },
 ];
 const WRITES = { name: "write", limit: 120, windowMs: MINUTE };

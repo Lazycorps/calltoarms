@@ -29,6 +29,20 @@
       "when": 1798557483880,
       "tag": "0003_finished",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798559061259,
+      "tag": "0004_playstation",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798564705992,
+      "tag": "0005_devices",
+      "breakpoints": true
     }
   ]
 }

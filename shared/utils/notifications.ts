@@ -8,5 +8,6 @@ export function notificationTextKey(type: NotificationType, data: NotificationDa
 export function notificationLink(type: NotificationType, data: NotificationData): string {
   if (data.callId) return `/calls/${data.callId}`;
   if (data.sessionId) return `/sessions/${data.sessionId}`;
+  if (type === "psn_expiring") return "/admin";
   return type.startsWith("friend") ? "/friends" : "/home";
 }

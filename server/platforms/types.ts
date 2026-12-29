@@ -16,6 +16,8 @@ export interface PlatformTitle {
   /** Identifiant du magasin connu d'IGDB, s'il diffère de `externalId` */
   storeId?: string | null;
   coverUrl?: string | null;
+  /** Appareils de cette version, selon la plateforme ("PS3", "XboxSeries") */
+  devices?: string[];
 }
 
 export interface PlatformGame extends PlatformTitle {
@@ -24,6 +26,8 @@ export interface PlatformGame extends PlatformTitle {
   lastPlayedAt: Date | null;
   /** false : la plateforme ne donne pas le détail des succès de ce jeu */
   achievements?: boolean;
+  /** Liste de succès, si elle a son propre identifiant. `mark` change quand il faut la relire. */
+  achievementSet?: { externalId: string; mark: string };
 }
 
 export interface PlatformAchievement {
@@ -59,6 +63,7 @@ export interface PlatformConnector {
   /** Succès d'un jeu ; null si le joueur ne les rend pas publics */
   fetchAchievements(
     access: PlatformAccess,
+    /** Celui de `achievementSet` s'il existe, sinon celui du jeu */
     externalId: string,
     withDefinitions: boolean,
   ): Promise<PlatformProgress | null>;
@@ -68,5 +73,7 @@ export interface PlatformConnector {
 
 /** Quota atteint ou plateforme saturée : réessayer plus tard */
 export class PlatformBusyError extends Error {}
+/** Le compte de service de Calltoarms est refusé : le joueur n'y est pour rien */
+export class ServiceAccountError extends PlatformBusyError {}
 /** Autorisation expirée ou révoquée : le joueur doit se reconnecter */
 export class PlatformAuthError extends Error {}

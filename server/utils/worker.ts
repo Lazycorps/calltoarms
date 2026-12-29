@@ -6,6 +6,7 @@ import { computeTrends, rematchGames } from "./services/gameService";
 import { deliverPush } from "./services/notificationService";
 import { schedulePlatformSyncs, syncLibrary } from "./services/platformService";
 import { pollSteamPresence } from "./services/presenceService";
+import { warnPsnExpiry } from "./services/psnAccountService";
 import { sendReminders } from "./services/sessionService";
 import { purgeOldData } from "./services/userService";
 
@@ -17,6 +18,7 @@ const SCHEDULED: { name: string; cron: string; run: () => Promise<unknown> }[] =
   { name: "daily-trends", cron: "10 4 * * *", run: computeTrends },
   { name: "daily-rematch", cron: "30 4 * * *", run: rematchGames },
   { name: "daily-platform-sync", cron: "0 5 * * *", run: schedulePlatformSyncs },
+  { name: "daily-psn-expiry", cron: "0 9 * * *", run: () => warnPsnExpiry() },
   { name: "daily-purge", cron: "30 3 * * *", run: purgeOldData },
 ];
 

@@ -152,7 +152,8 @@ async function api<T>(host: string, path: string, authorization: string, body?: 
     method: body ? "POST" : "GET",
     headers: {
       Authorization: authorization,
-      "x-xbl-contract-version": "2",
+      // Les succès ne donnent leur rareté qu'en version 4
+      "x-xbl-contract-version": host.startsWith("achievements") ? "4" : "2",
       "Accept-Language": LANGUAGE,
       "Content-Type": "application/json",
     },
@@ -284,6 +285,7 @@ export const xbox: PlatformConnector = {
       name: title.name,
       storeId: title.productId,
       coverUrl: title.displayImage?.replace(/^http:/, "https:"),
+      devices: title.devices,
       playtimeMinutes: minutes.get(title.titleId) ?? 0,
       recentMinutes: 0,
       lastPlayedAt: date(title.titleHistory?.lastTimePlayed),

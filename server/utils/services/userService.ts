@@ -260,6 +260,7 @@ export async function purgeOldData(): Promise<void> {
   await db
     .delete(schema.call)
     .where(and(sql`${schema.call.status} <> 'open'`, lt(schema.call.createdAt, daysAgo(90))));
+  await db.delete(schema.psnLink).where(lt(schema.psnLink.createdAt, daysAgo(1)));
   // Inscriptions jamais terminées
   await db.delete(user).where(and(isNull(user.username), lt(user.createdAt, daysAgo(30))));
 }

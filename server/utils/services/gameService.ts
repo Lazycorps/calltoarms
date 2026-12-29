@@ -40,10 +40,10 @@ import {
   fetchPopular,
   igdbConfigured,
   matchStore,
-  searchExactNames,
+  matchNames,
   searchIgdb,
 } from "../../platforms/igdb";
-import { cleanTitle, titleKey } from "../../platforms/titles";
+import { cleanTitle } from "../../platforms/titles";
 import type { PlatformTitle } from "../../platforms/types";
 import { db } from "../drizzle";
 import { fail } from "../errors";
@@ -336,6 +336,43 @@ export async function resolveGames(
       ),
     );
   for (const row of known) resolved.set(row.externalId, row.gameId);
+  // Appareil appris depuis : une fiche provisoire trouve peut-être la sienne
+  const learned = titles.filter(
+    (title) =>
+      title.devices?.length &&
+      known.some((row) => row.externalId === title.externalId && !row.devices),
+  );
+  for (const title of learned) {
+    await db
+      .update(gameExternalId)
+      .set({ devices: title.devices })
+      .where(
+        and(eq(gameExternalId.platform, platform), eq(gameExternalId.externalId, title.externalId)),
+      );
+  }
+  if (learned.length) {
+    const provisional = await db
+      .select({ id: game.id })
+      .from(game)
+      .where(
+        and(
+          isNull(game.igdbId),
+          inArray(
+            game.id,
+            learned.map((title) => resolved.get(title.externalId)!),
+          ),
+        ),
+      );
+    const ids = new Set(provisional.map((row) => row.id));
+    const retry = learned.flatMap((title) => {
+      const gameId = resolved.get(title.externalId)!;
+      return ids.has(gameId) ? [{ ...title, gameId }] : [];
+    });
+    const merged = await attachProvisional(platform, retry);
+    for (const [externalId, gameId] of resolved) {
+      resolved.set(externalId, merged.get(gameId) ?? gameId);
+    }
+  }
   const missing = titles.filter((title) => !resolved.has(title.externalId));
   if (!missing.length) return resolved;
 
@@ -363,7 +400,7 @@ export async function resolveGames(
     }
     await db
       .insert(gameExternalId)
-      .values({ platform, externalId: title.externalId, gameId })
+      .values({ platform, externalId: title.externalId, gameId, devices: title.devices })
       .onConflictDoNothing();
     resolved.set(title.externalId, gameId);
   }
@@ -399,19 +436,12 @@ async function matchOnIgdb(
     }
     const left = titles.filter((title) => !result.has(title.externalId));
     if (platform === "steam" || !left.length) return result;
-    const found = await searchExactNames(platform, [
-      ...new Set(left.map((title) => cleanTitle(title.name))),
+    const found = await matchNames(platform, left);
+    const named = await upsertIgdbGames([
+      ...new Map([...found.values()].map((s) => [s.id, s])).values(),
     ]);
-    const byName = Map.groupBy(found, (source) => titleKey(source.name));
-    const certain = left.flatMap((title) => {
-      const candidates = byName.get(titleKey(title.name)) ?? [];
-      return candidates.length === 1 ? [{ title, source: candidates[0]! }] : [];
-    });
-    const named = await upsertIgdbGames(certain.map((match) => match.source));
     const namedIds = new Map(named.map((row) => [row.igdbId, row.id]));
-    for (const { title, source } of certain) {
-      result.set(title.externalId, namedIds.get(source.id)!);
-    }
+    for (const [externalId, source] of found) result.set(externalId, namedIds.get(source.id)!);
   } catch (error) {
     // Fiches provisoires en attendant : rematchGames les rattachera
     console.error("[igdb] rapprochement", error);
@@ -479,21 +509,34 @@ export async function rematchGames(): Promise<void> {
       name: game.name,
       platform: gameExternalId.platform,
       externalId: gameExternalId.externalId,
+      devices: gameExternalId.devices,
     })
     .from(game)
     .innerJoin(gameExternalId, eq(gameExternalId.gameId, game.id))
     .where(isNull(game.igdbId))
     .limit(2000);
-  const merged = new Set<number>();
   for (const [platform, titles] of Map.groupBy(rows, (row) => row.platform)) {
-    const matched = await matchOnIgdb(platform, titles);
-    for (const { gameId, externalId } of titles) {
-      const target = matched.get(externalId);
-      if (!target || merged.has(gameId)) continue;
-      await mergeGames(gameId, target);
-      merged.add(gameId);
-    }
+    await attachProvisional(
+      platform,
+      titles.map(({ devices, ...title }) => ({ ...title, devices: devices ?? undefined })),
+    );
   }
+}
+
+/** Fusionne chaque fiche provisoire reconnue ; rend la nouvelle fiche de chaque ancienne */
+async function attachProvisional(
+  platform: LinkedPlatform,
+  titles: (PlatformTitle & { gameId: number })[],
+): Promise<Map<number, number>> {
+  const merged = new Map<number, number>();
+  const matched = await matchOnIgdb(platform, titles);
+  for (const { gameId, externalId } of titles) {
+    const target = matched.get(externalId);
+    if (!target || merged.has(gameId)) continue;
+    await mergeGames(gameId, target);
+    merged.set(gameId, target);
+  }
+  return merged;
 }
 
 export async function listUnmatchedGames() {

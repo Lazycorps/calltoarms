@@ -15,6 +15,7 @@ pnpm dev:mock   # second terminal : http://localhost:3000
 ```
 
 La page de connexion simulée propose alice, bob, carol, dave et admin (modération).
+Dans la page Modération, n'importe quel jeton PlayStation de 20 caractères convient.
 Pour simuler un jeu lancé : `http://localhost:4010/control/playing?user=bob&appid=553850`.
 
 `dev:mock` ignore `.env` : son catalogue est fictif, sans jaquettes.
@@ -40,6 +41,12 @@ Copier `.env.example` en `.env` et le remplir, puis `pnpm dev`.
 - **Xbox** : application Microsoft Entra, redirection de type « Web » (voir `.env.example`), et
   `PLATFORM_TOKEN_KEY` générée par `pnpm platform:key`. L'API n'est pas officielle : elle peut cesser
   de fonctionner, les données déjà lues restent affichées.
+- **PlayStation** : un seul compte PSN gratuit, créé pour Calltoarms, lit ce que les joueurs montrent
+  à tout le monde. Il faut `PLATFORM_TOKEN_KEY`. Se connecter sur playstation.com avec ce compte,
+  puis suivre la section « Compte PlayStation » de la page Modération ; elle permet aussi d'essayer
+  la lecture d'un joueur et de tout arrêter. Le jeton dure environ deux mois, les administrateurs
+  sont prévenus sept jours avant. L'API n'est pas officielle : Sony peut bloquer ce compte. Ne
+  jamais demander le sien à un joueur.
 - **Push** : `pnpm push:keys`.
 
 ## Vérifier

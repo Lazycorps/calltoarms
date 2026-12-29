@@ -281,7 +281,8 @@
     "session_invite": "{actor} t'invite à la session « {title} »",
     "session_confirmed": "La date de « {title} » est fixée",
     "session_cancelled": "La session « {title} » est annulée",
-    "session_reminder": "« {title} » commence bientôt"
+    "session_reminder": "« {title} » commence bientôt",
+    "psn_expiring": "Le jeton PlayStation doit être renouvelé"
   },
   "settings": {
     "title": "Réglages",
@@ -299,7 +300,7 @@
     "synced": "{n} jeux, mis à jour {date}.",
     "syncError": "La dernière synchronisation a échoué. Une nouvelle tentative aura lieu cette nuit.",
     "private": "{name} ne montre plus ta bibliothèque.",
-    "otherPlatforms": "PlayStation arrive ensuite. Pour les autres plateformes, ajoute tes jeux à la main depuis ta bibliothèque.",
+    "otherPlatforms": "Pour les autres plateformes, ajoute tes jeux à la main depuis ta bibliothèque.",
     "privacy": "Confidentialité",
     "showPresence": "Montrer à mes amis à quoi je joue",
     "showLibrary": "Montrer ma bibliothèque à mes amis",
@@ -358,7 +359,14 @@
       "child": "Ce compte enfant a besoin de l'accord d'un parent sur Xbox.",
       "country": "Xbox Live n'est pas disponible dans ton pays.",
       "refused": "Xbox Live a refusé la connexion."
-    }
+    },
+    "playstationIntro": "PlayStation donne tes jeux joués, ton temps de jeu et tes trophées. Seul ton pseudo PSN est demandé, jamais ton mot de passe.",
+    "playstationPublic": "Dans les réglages de confidentialité PSN, « Historique de jeu » et « Trophées » doivent être visibles par tout le monde.",
+    "psnId": "Pseudo PSN",
+    "psnCodeHelp": "Pour prouver que ce compte est le tien, ajoute ce code dans « À propos » de ton profil PSN :",
+    "psnCodeAfter": "Tu pourras le retirer juste après la vérification. Il reste valable 24 heures.",
+    "psnVerify": "Vérifier",
+    "psnOther": "Changer de pseudo"
   },
   "admin": {
     "title": "Modération",
@@ -378,6 +386,33 @@
       "open": "Ouvert",
       "resolved": "Traité",
       "dismissed": "Sans suite"
+    },
+    "psn": {
+      "title": "Compte PlayStation",
+      "intro": "Un compte PSN créé pour Calltoarms lit les profils que les joueurs montrent à tout le monde. N'utilise jamais ton compte personnel.",
+      "status": {
+        "unconfigured": "Clé absente",
+        "missing": "Aucun compte",
+        "ok": "Actif",
+        "expiring": "Expire bientôt",
+        "refused": "Jeton à renouveler",
+        "stopped": "Arrêté"
+      },
+      "until": "Jeton valable jusqu'au {date}",
+      "stop": "Tout arrêter",
+      "start": "Reprendre",
+      "keyMissing": "PLATFORM_TOKEN_KEY manque sur ce serveur.",
+      "help": "Connecte-toi sur playstation.com avec le compte dédié, ouvre {link} dans le même navigateur, puis colle ici la réponse. Le jeton est chiffré et ne sera plus affiché.",
+      "token": "Jeton du compte dédié (NPSSO)",
+      "trialId": "Pseudo PSN à essayer",
+      "trial": "Essayer",
+      "library": "{games} jeux, dont {withPlaytime} avec temps de jeu et {withTrophies} avec trophées.",
+      "private": "Jeux et trophées : privés.",
+      "about": {
+        "readable": "« À propos » : lisible.",
+        "empty": "« À propos » : vide sur ce profil. Écris-y un mot, puis réessaie.",
+        "hidden": "« À propos » : PSN ne donne pas ce texte."
+      }
     }
   },
   "errors": {
@@ -414,7 +449,12 @@
     "bad_origin": "Requête refusée.",
     "platform_other_account": "Efface d'abord les données gardées de l'autre compte.",
     "game_already_synced": "Ce jeu est déjà synchronisé sur cette plateforme.",
-    "game_not_in_library": "Ajoute d'abord ce jeu à ta bibliothèque."
+    "game_not_in_library": "Ajoute d'abord ce jeu à ta bibliothèque.",
+    "platform_busy": "Cette plateforme ne répond pas pour le moment. Réessaie plus tard.",
+    "psn_not_found": "Aucun joueur PSN ne porte ce pseudo.",
+    "psn_code_missing": "Le code n'est pas encore visible dans « À propos ». Vérifie qu'il est enregistré, puis réessaie dans une minute.",
+    "psn_code_expired": "Ce code a expiré. Recommence avec ton pseudo PSN.",
+    "psn_token_refused": "Sony refuse ce jeton. Reconnecte-toi avec le compte dédié et copie le nouveau."
   },
   "library": {
     "add": "Ajouter un jeu",

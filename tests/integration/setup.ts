@@ -7,7 +7,8 @@ import { acceptFriend, requestFriend } from "../../server/utils/services/friendS
 export async function prepareDatabase() {
   await runMigrations(sqlClient, "server/database/migrations");
   await db.execute(
-    sql`truncate "calltoarms"."user", "calltoarms"."game", "calltoarms"."api_budget" cascade`,
+    sql`truncate "calltoarms"."user", "calltoarms"."game", "calltoarms"."api_budget",
+      "calltoarms"."service_account" cascade`,
   );
 }
 
