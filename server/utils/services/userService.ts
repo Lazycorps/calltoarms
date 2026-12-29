@@ -1,0 +1,212 @@
+import { randomBytes } from "node:crypto";
+import { and, eq, inArray, lt, or, isNull, sql } from "drizzle-orm";
+import type { MeDTO } from "../../../shared/types/api";
+import * as schema from "../../database/schema";
+import type { AuthUser } from "../api";
+import { db } from "../drizzle";
+import { fail } from "../errors";
+import type { LogtoIdentity } from "../logto";
+import { publish } from "../realtime";
+import { getFriendIds, getOwnPresence } from "./visibilityService";
+
+const { user } = schema;
+const newFriendCode = () => randomBytes(9).toString("base64url");
+
+function isAdminSubject(subject: string): boolean {
+  return (process.env.ADMIN_SUBJECTS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .includes(subject);
+}
+
+/** Compte Calltoarms de l'identité Logto, créé à la première connexion */
+export async function resolveIdentity(identity: LogtoIdentity): Promise<AuthUser> {
+  const role = isAdminSubject(identity.subject) ? "admin" : "user";
+  const [row] = await db
+    .insert(user)
+    .values({
+      authSubject: identity.subject,
+      displayName: identity.name?.slice(0, 40),
+      avatarUrl: identity.picture?.startsWith("https://") ? identity.picture : null,
+      friendCode: newFriendCode(),
+      role,
+    })
+    .onConflictDoUpdate({ target: user.authSubject, set: { role } })
+    .returning();
+  if (row!.suspendedAt) throw fail(403, "account_suspended");
+  return row!;
+}
+
+export async function getSessionUser(userId: string, epoch: number): Promise<AuthUser | null> {
+  const [row] = await db
+    .select()
+    .from(user)
+    .where(and(eq(user.id, userId), eq(user.sessionEpoch, epoch), isNull(user.suspendedAt)));
+  return row ?? null;
+}
+
+/** Marque le joueur comme actif ; au retour d'une absence, relit vite sa présence et celle de ses amis */
+export async function touchLastSeen(current: AuthUser): Promise<void> {
+  const now = Date.now();
+  const last = current.lastSeenAt?.getTime() ?? 0;
+  if (now - last < 60_000) return;
+  await db
+    .update(user)
+    .set({ lastSeenAt: new Date(now) })
+    .where(eq(user.id, current.id));
+  if (now - last < 15 * 60_000) return;
+  await db
+    .update(schema.platformAccount)
+    .set({ nextPresenceAt: new Date(now) })
+    .where(
+      and(
+        inArray(schema.platformAccount.userId, [current.id, ...(await getFriendIds(current.id))]),
+        sql`${schema.platformAccount.nextPresenceAt} > now() + interval '1 minute'`,
+      ),
+    );
+}
+
+export async function toMe(current: AuthUser): Promise<MeDTO> {
+  return {
+    id: current.id,
+    username: current.username,
+    displayName: current.displayName,
+    avatarUrl: current.avatarUrl,
+    bio: current.bio,
+    timezone: current.timezone,
+    presenceVisibility: current.presenceVisibility,
+    libraryVisibility: current.libraryVisibility,
+    discoverable: current.discoverable,
+    friendCode: current.friendCode,
+    role: current.role,
+    presence: await getOwnPresence(current.id),
+  };
+}
+
+export type ProfileChanges = Partial<
+  Pick<
+    AuthUser,
+    | "username"
+    | "displayName"
+    | "bio"
+    | "timezone"
+    | "presenceVisibility"
+    | "libraryVisibility"
+    | "discoverable"
+    | "termsAcceptedAt"
+    | "ageConfirmedAt"
+  >
+>;
+
+function isUniqueViolation(error: unknown): boolean {
+  const cause = (error as { cause?: unknown }).cause ?? error;
+  return (cause as { code?: string }).code === "23505";
+}
+
+export async function updateProfile(userId: string, changes: ProfileChanges): Promise<AuthUser> {
+  try {
+    const [row] = await db.update(user).set(changes).where(eq(user.id, userId)).returning();
+    if (changes.presenceVisibility) await publish(await getFriendIds(userId), { type: "presence" });
+    return row!;
+  } catch (error) {
+    if (isUniqueViolation(error)) throw fail(409, "username_taken");
+    throw error;
+  }
+}
+
+export async function renewFriendCode(userId: string): Promise<string> {
+  const friendCode = newFriendCode();
+  await db.update(user).set({ friendCode }).where(eq(user.id, userId));
+  return friendCode;
+}
+
+export async function revokeSessions(userId: string): Promise<void> {
+  await db
+    .update(user)
+    .set({ sessionEpoch: sql`${user.sessionEpoch} + 1` })
+    .where(eq(user.id, userId));
+}
+
+/** Toutes les données du joueur (droit d'accès et de portabilité) */
+export async function exportUserData(current: AuthUser) {
+  const id = current.id;
+  const { sessionEpoch: _epoch, ...profile } = current;
+  const pick = <T>(rows: Promise<T[]>) => rows;
+  const [
+    friendships,
+    blocks,
+    platforms,
+    library,
+    activity,
+    calls,
+    callResponses,
+    sessions,
+    participations,
+    votes,
+    notifications,
+    reports,
+  ] = await Promise.all([
+    pick(
+      db
+        .select()
+        .from(schema.friendship)
+        .where(or(eq(schema.friendship.userAId, id), eq(schema.friendship.userBId, id))),
+    ),
+    pick(db.select().from(schema.block).where(eq(schema.block.blockerId, id))),
+    pick(db.select().from(schema.platformAccount).where(eq(schema.platformAccount.userId, id))),
+    pick(
+      db
+        .select({ game: schema.game.name, entry: schema.userGame })
+        .from(schema.userGame)
+        .innerJoin(schema.game, eq(schema.game.id, schema.userGame.gameId))
+        .where(eq(schema.userGame.userId, id)),
+    ),
+    pick(db.select().from(schema.playActivity).where(eq(schema.playActivity.userId, id))),
+    pick(db.select().from(schema.call).where(eq(schema.call.hostId, id))),
+    pick(db.select().from(schema.callRecipient).where(eq(schema.callRecipient.userId, id))),
+    pick(db.select().from(schema.session).where(eq(schema.session.hostId, id))),
+    pick(
+      db.select().from(schema.sessionParticipant).where(eq(schema.sessionParticipant.userId, id)),
+    ),
+    pick(db.select().from(schema.sessionVote).where(eq(schema.sessionVote.userId, id))),
+    pick(db.select().from(schema.notification).where(eq(schema.notification.userId, id))),
+    pick(db.select().from(schema.report).where(eq(schema.report.reporterId, id))),
+  ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    profile,
+    friendships,
+    blocks,
+    platforms,
+    library,
+    activity,
+    calls,
+    callResponses,
+    sessions,
+    participations,
+    votes,
+    notifications,
+    reports,
+  };
+}
+
+/** Efface le compte Calltoarms (cascade). Le compte Logto, partagé, n'est pas touché. */
+export async function deleteUser(userId: string): Promise<void> {
+  const friends = await getFriendIds(userId);
+  await db.delete(user).where(eq(user.id, userId));
+  await publish(friends, { type: "friends" });
+}
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+/** Durées de conservation annoncées dans la politique de confidentialité */
+export async function purgeOldData(): Promise<void> {
+  await db.delete(schema.notification).where(lt(schema.notification.createdAt, daysAgo(90)));
+  await db.delete(schema.playActivity).where(lt(schema.playActivity.startedAt, daysAgo(365)));
+  await db.delete(schema.presence).where(lt(schema.presence.expiresAt, daysAgo(1)));
+  await db
+    .delete(schema.call)
+    .where(and(sql`${schema.call.status} <> 'open'`, lt(schema.call.createdAt, daysAgo(90))));
+  // Inscriptions jamais terminées
+  await db.delete(user).where(and(isNull(user.username), lt(user.createdAt, daysAgo(30))));
+}

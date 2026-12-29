@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme static {
+  --font-sans: "Barlow", sans-serif;
+  --font-display: "Barlow Condensed", sans-serif;
+
+  /* Fusée de détresse : la couleur de l'appel, réservée à ce qui demande une réponse */
+  --color-flare-50: #fff3ee;
+  --color-flare-100: #ffe2d6;
+  --color-flare-200: #ffc1ab;
+  --color-flare-300: #ff9b7a;
+  --color-flare-400: #ff7a50;
+  --color-flare-500: #f95a2c;
+  --color-flare-600: #dc4419;
+  --color-flare-700: #b53413;
+  --color-flare-800: #8f2b14;
+  --color-flare-900: #732614;
+  --color-flare-950: #3f1006;
+
+  /* Présence : en jeu, disponible */
+  --color-signal-50: #ecfdf3;
+  --color-signal-100: #d0f9e0;
+  --color-signal-200: #a5f0c6;
+  --color-signal-300: #6ce2a6;
+  --color-signal-400: #36cb84;
+  --color-signal-500: #14b06a;
+  --color-signal-600: #0a8f56;
+  --color-signal-700: #0a7147;
+  --color-signal-800: #0d593a;
+  --color-signal-900: #0c4931;
+  --color-signal-950: #04291b;
+
+  --color-night-50: #f3f6f6;
+  --color-night-100: #e4eaeb;
+  --color-night-200: #cbd5d7;
+  --color-night-300: #a6b6b9;
+  --color-night-400: #7e9296;
+  --color-night-500: #62767b;
+  --color-night-600: #4d5f64;
+  --color-night-700: #364449;
+  --color-night-800: #202b2f;
+  --color-night-900: #151e21;
+  --color-night-950: #0d1417;
+}
+
+:root {
+  --ui-radius: 0.375rem;
+  --bottom-bar: 4rem;
+}
+
+.dark {
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-bg: var(--ui-color-neutral-950);
+  --ui-bg-muted: var(--ui-color-neutral-900);
+  --ui-bg-elevated: var(--ui-color-neutral-800);
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-text-muted: var(--ui-color-neutral-300);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: 0.005em;
+  text-wrap: balance;
+}
+
+@utility cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 1.25rem 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

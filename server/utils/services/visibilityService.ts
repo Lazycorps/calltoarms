@@ -1,0 +1,165 @@
+import {
+  type SQL,
+  type SQLWrapper,
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
+import type { GameCard, PlayerCard, PresenceDTO, Relation } from "../../../shared/types/api";
+import { block, friendship, game, presence, user } from "../../database/schema";
+import { db } from "../drizzle";
+import { fail } from "../errors";
+
+/**
+ * Point de passage unique pour lire les données d'un autre joueur.
+ * Règles : un blocage (dans un sens ou l'autre) ou une suspension rend le joueur introuvable ;
+ * présence et bibliothèque ne sont visibles que des amis, selon ses réglages.
+ */
+
+/** Condition SQL : aucun blocage entre `viewerId` et le joueur de la colonne */
+export function notBlockedWith(viewerId: string, column: SQLWrapper): SQL {
+  return sql`not exists (select 1 from ${block} where
+    (${block.blockerId} = ${viewerId} and ${block.blockedId} = ${column}) or
+    (${block.blockerId} = ${column} and ${block.blockedId} = ${viewerId}))`;
+}
+
+/** Condition SQL : compte inscrit et non suspendu */
+export const activeUser = and(isNotNull(user.username), isNull(user.suspendedAt))!;
+
+export function toPlayerCard(row: {
+  id: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+}): PlayerCard {
+  const username = row.username ?? "?";
+  return {
+    id: row.id,
+    username,
+    displayName: row.displayName || username,
+    avatarUrl: row.avatarUrl,
+  };
+}
+
+export const playerColumns = {
+  id: user.id,
+  username: user.username,
+  displayName: user.displayName,
+  avatarUrl: user.avatarUrl,
+};
+
+export function toGameCard(row: typeof game.$inferSelect): GameCard {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    coverUrl: row.coverUrl,
+    releaseYear: row.releaseDate ? Number(row.releaseDate.slice(0, 4)) : null,
+    maxPlayers: row.maxPlayers,
+  };
+}
+
+/** Amis acceptés, non suspendus (bloquer quelqu'un supprime l'amitié) */
+export async function getFriends(userId: string) {
+  return await db
+    .select({
+      ...playerColumns,
+      presenceVisibility: user.presenceVisibility,
+      libraryVisibility: user.libraryVisibility,
+    })
+    .from(friendship)
+    .innerJoin(
+      user,
+      sql`${user.id} = case when ${friendship.userAId} = ${userId} then ${friendship.userBId} else ${friendship.userAId} end`,
+    )
+    .where(
+      and(
+        eq(friendship.status, "accepted"),
+        or(eq(friendship.userAId, userId), eq(friendship.userBId, userId)),
+        activeUser,
+      ),
+    )
+    .orderBy(sql`lower(${user.username})`);
+}
+
+export async function getFriendIds(userId: string): Promise<string[]> {
+  return (await getFriends(userId)).map((friend) => friend.id);
+}
+
+/** Amis dont `viewerId` peut consulter la bibliothèque */
+export async function getLibraryFriendIds(viewerId: string): Promise<string[]> {
+  return (await getFriends(viewerId))
+    .filter((friend) => friend.libraryVisibility === "friends")
+    .map((friend) => friend.id);
+}
+
+export async function getRelation(viewerId: string, targetId: string): Promise<Relation> {
+  if (viewerId === targetId) return "self";
+  const [a, b] = viewerId < targetId ? [viewerId, targetId] : [targetId, viewerId];
+  const [row] = await db
+    .select()
+    .from(friendship)
+    .where(and(eq(friendship.userAId, a), eq(friendship.userBId, b)));
+  if (!row) return "none";
+  if (row.status === "accepted") return "friend";
+  return row.requesterId === viewerId ? "outgoing" : "incoming";
+}
+
+/** Joueur visible par `viewerId` ; 404 s'il est inconnu, suspendu ou bloqué */
+export async function findVisiblePlayer(
+  viewerId: string,
+  by: { id: string } | { username: string } | { friendCode: string },
+) {
+  const match =
+    "id" in by
+      ? eq(user.id, by.id)
+      : "username" in by
+        ? sql`lower(${user.username}) = ${by.username.toLowerCase()}`
+        : eq(user.friendCode, by.friendCode);
+  const [row] = await db
+    .select()
+    .from(user)
+    .where(and(match, activeUser, notBlockedWith(viewerId, user.id)));
+  if (!row) throw fail(404, "player_not_found");
+  return row;
+}
+
+/** Présences en cours, sans contrôle d'accès : réservé à ce service et au joueur lui-même */
+async function currentPresences(userIds: string[]): Promise<Map<string, PresenceDTO>> {
+  const result = new Map<string, PresenceDTO>();
+  if (!userIds.length) return result;
+  const rows = await db
+    .select()
+    .from(presence)
+    .leftJoin(game, eq(game.id, presence.gameId))
+    .where(and(inArray(presence.userId, userIds), gt(presence.expiresAt, new Date())));
+  for (const row of rows) {
+    // « En jeu » l'emporte sur « Dispo » si les deux existent
+    if (result.get(row.presence.userId)?.state === "playing") continue;
+    result.set(row.presence.userId, {
+      state: row.presence.state,
+      game: row.game ? toGameCard(row.game) : null,
+      note: row.presence.note,
+      startedAt: row.presence.startedAt.toISOString(),
+      expiresAt: row.presence.expiresAt.toISOString(),
+    });
+  }
+  return result;
+}
+
+export async function getOwnPresence(userId: string): Promise<PresenceDTO | null> {
+  return (await currentPresences([userId])).get(userId) ?? null;
+}
+
+/** Présence des amis qui acceptent de la montrer */
+export async function getFriendsPresence(viewerId: string): Promise<Map<string, PresenceDTO>> {
+  const visible = (await getFriends(viewerId)).filter(
+    (friend) => friend.presenceVisibility === "friends",
+  );
+  return await currentPresences(visible.map((friend) => friend.id));
+}

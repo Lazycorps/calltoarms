@@ -1,0 +1,15 @@
+# Développement et tests uniquement : la production est gérée par Coolify (voir README.md)
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: calltoarms-db
+    environment:
+      POSTGRES_USER: calltoarms
+      POSTGRES_PASSWORD: calltoarms
+      POSTGRES_DB: calltoarms
+    ports:
+      - "127.0.0.1:5439:5432"
+    volumes:
+      - calltoarms-db:/var/lib/postgresql/data
+volumes:
+  calltoarms-db:

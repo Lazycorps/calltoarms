@@ -1,0 +1,64 @@
+<script setup lang="ts">
+definePageMeta({ public: true });
+useSeoMeta({ title: "Confidentialité - Calltoarms" });
+</script>
+
+<template>
+  <LegalPage title="Politique de confidentialité">
+    <p>
+      Calltoarms est édité par LazyCorps. Cette page décrit les données utilisées par l'application,
+      pourquoi, et comment les effacer. Elles sont hébergées dans l'Union européenne.
+    </p>
+    <h2>Ce que nous enregistrons</h2>
+    <ul>
+      <li>
+        Ton compte : identifiant LazyCorps, pseudo, nom affiché, avatar, texte de présentation,
+        fuseau horaire et date de dernière visite. Ton mot de passe est saisi sur auth.lazycorps.com
+        et ne passe jamais par Calltoarms.
+      </li>
+      <li>Tes amis, joueurs bloqués, appels, réponses, sessions et votes.</li>
+      <li>
+        Si tu relies Steam : SteamID, pseudo et avatar Steam, jeux possédés, temps de jeu, dernière
+        partie et jeu en cours, consulté régulièrement.
+      </li>
+      <li>Si tu actives les notifications : l'adresse technique fournie par ton navigateur.</li>
+    </ul>
+    <h2>Pourquoi</h2>
+    <p>
+      Ces données servent uniquement à faire fonctionner le service que tu utilises. La liaison
+      Steam et les notifications reposent sur ton accord, que tu peux retirer dans les réglages. Il
+      n'y a ni publicité, ni revente, ni mesure d'audience.
+    </p>
+    <h2>Qui les voit</h2>
+    <p>
+      Tes amis voient ce à quoi tu joues et ta bibliothèque, sauf si tu coupes ces réglages. Les
+      autres joueurs voient ton pseudo, ton avatar et ta présentation. Une personne qui ouvre le
+      lien d'un appel voit ton nom, le jeu et ton message. La modération consulte les signalements.
+    </p>
+    <h2>Services extérieurs</h2>
+    <p>
+      Steam (Valve) fournit les données de jeu, IGDB (Twitch) les fiches et images de jeux, que ton
+      navigateur télécharge directement. Les notifications passent par le service de ton navigateur
+      (Google, Mozilla, Apple ou Microsoft). Calltoarms n'est ni affilié à Valve, ni approuvé par
+      Valve.
+    </p>
+    <h2>Durée de conservation</h2>
+    <ul>
+      <li>Notifications et appels terminés : 90 jours.</li>
+      <li>Historique des parties : 1 an.</li>
+      <li>Le reste : jusqu'à la suppression du compte, ou la déliaison pour les données Steam.</li>
+    </ul>
+    <h2>Tes droits</h2>
+    <p>
+      Les réglages permettent de télécharger tes données, de les corriger et de supprimer ton compte
+      Calltoarms. Le compte LazyCorps, commun à d'autres applications, n'est pas supprimé avec lui.
+      Pour toute question : contact@lazycorps.com. Tu peux aussi saisir l'autorité de protection des
+      données de ton pays, au Luxembourg la CNPD.
+    </p>
+    <h2>Cookies</h2>
+    <p>
+      Deux cookies strictement nécessaires : ta session, et le suivi temporaire d'une connexion en
+      cours.
+    </p>
+  </LegalPage>
+</template>

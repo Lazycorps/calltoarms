@@ -1,0 +1,13 @@
+# Projet unique (pas de monorepo) : ce fichier porte la configuration pnpm.
+overrides:
+  # Vite+ : Nuxt et les outils utilisent le cœur Vite fourni par vite-plus
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+
+peerDependencyRules:
+  allowedVersions:
+    vite: "*"
+
+allowBuilds:
+  "@parcel/watcher": true
+  esbuild: true
+  vue-demi: true

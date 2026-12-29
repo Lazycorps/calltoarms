@@ -1,0 +1,15 @@
+node_modules
+.nuxt
+.output
+.data
+dist
+.env
+.env.*
+!.env.example
+!.env.mock
+*.log
+test-results
+playwright-report
+.claude/settings.local.json
+.git
+tests

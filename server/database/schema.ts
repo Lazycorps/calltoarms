@@ -1,0 +1,422 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { NotificationData, NotificationType } from "../../shared/types/api";
+
+export const calltoarms = pgSchema("calltoarms");
+
+const at = () => timestamp({ mode: "date", withTimezone: true });
+const createdAt = () => at().defaultNow().notNull();
+
+// ---------------------------------------------------------------- Joueurs
+
+export const user = calltoarms.table(
+  "user",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Identifiant stable du compte Logto (`sub`) */
+    authSubject: text().notNull().unique(),
+    /** Null tant que l'inscription n'est pas terminée */
+    username: text(),
+    displayName: text(),
+    avatarUrl: text(),
+    bio: text(),
+    timezone: text().default("Europe/Luxembourg").notNull(),
+    presenceVisibility: text({ enum: ["friends", "nobody"] })
+      .default("friends")
+      .notNull(),
+    libraryVisibility: text({ enum: ["friends", "nobody"] })
+      .default("friends")
+      .notNull(),
+    /** Apparaît dans la recherche de joueurs */
+    discoverable: boolean().default(true).notNull(),
+    /** Code du lien d'ajout /f/[code], renouvelable */
+    friendCode: text().notNull().unique(),
+    role: text({ enum: ["user", "admin"] })
+      .default("user")
+      .notNull(),
+    /** Incrémenté pour invalider toutes les sessions ouvertes */
+    sessionEpoch: integer().default(0).notNull(),
+    suspendedAt: at(),
+    termsAcceptedAt: at(),
+    ageConfirmedAt: at(),
+    lastSeenAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("user_username_lower").on(sql`lower(${t.username})`)],
+);
+
+const userRef = () =>
+  uuid()
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+
+/** Une seule ligne par paire : userAId < userBId */
+export const friendship = calltoarms.table(
+  "friendship",
+  {
+    userAId: userRef(),
+    userBId: userRef(),
+    requesterId: userRef(),
+    status: text({ enum: ["pending", "accepted"] })
+      .default("pending")
+      .notNull(),
+    createdAt: createdAt(),
+    acceptedAt: at(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userAId, t.userBId] }),
+    index("friendship_b").on(t.userBId),
+    check("friendship_ordered", sql`${t.userAId} < ${t.userBId}`),
+  ],
+);
+
+export const block = calltoarms.table(
+  "block",
+  { blockerId: userRef(), blockedId: userRef(), createdAt: createdAt() },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index("block_blocked").on(t.blockedId),
+  ],
+);
+
+// ---------------------------------------------------------------- Jeux
+
+/** Jeu indépendant de la plateforme : un seul par titre, toutes consoles confondues */
+export const game = calltoarms.table(
+  "game",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    /** Null : jeu importé d'une plateforme et pas encore rapproché d'IGDB */
+    igdbId: integer().unique(),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    summary: text(),
+    coverUrl: text(),
+    releaseDate: date({ mode: "string" }),
+    genres: jsonb().$type<string[]>().default([]).notNull(),
+    platforms: jsonb().$type<string[]>().default([]).notNull(),
+    /** Joueurs en ligne au maximum ; null : inconnu */
+    maxPlayers: integer(),
+    multiplayer: boolean(),
+    popularity: real().default(0).notNull(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [index("game_name_lower").on(sql`lower(${t.name}) text_pattern_ops`)],
+);
+
+const gameRef = () =>
+  integer()
+    .notNull()
+    .references(() => game.id, { onDelete: "cascade" });
+
+const PLATFORMS = ["steam", "playstation", "xbox"] as const;
+
+export const gameExternalId = calltoarms.table(
+  "game_external_id",
+  {
+    platform: text({ enum: PLATFORMS }).notNull(),
+    externalId: text().notNull(),
+    gameId: gameRef(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.externalId] }),
+    index("game_external_game").on(t.gameId),
+  ],
+);
+
+export const gameTrend = calltoarms.table("game_trend", {
+  gameId: integer()
+    .primaryKey()
+    .references(() => game.id, { onDelete: "cascade" }),
+  rank: integer().notNull(),
+  score: real().notNull(),
+  computedAt: createdAt(),
+});
+
+/** Sourdine d'un ami ou d'un jeu (exactement un des deux) */
+export const mute = calltoarms.table(
+  "mute",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: userRef(),
+    mutedUserId: uuid().references(() => user.id, { onDelete: "cascade" }),
+    gameId: integer().references(() => game.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("mute_user").on(t.userId, t.mutedUserId),
+    uniqueIndex("mute_game").on(t.userId, t.gameId),
+    check("mute_one_target", sql`num_nonnulls(${t.mutedUserId}, ${t.gameId}) = 1`),
+  ],
+);
+
+// ---------------------------------------------------------------- Plateformes
+
+export const platformAccount = calltoarms.table(
+  "platform_account",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: userRef(),
+    platform: text({ enum: PLATFORMS }).notNull(),
+    externalId: text().notNull(),
+    displayName: text(),
+    avatarUrl: text(),
+    profileUrl: text(),
+    /** Bibliothèque illisible : profil ou détails de jeu privés */
+    isPrivate: boolean().default(false).notNull(),
+    syncStatus: text({ enum: ["pending", "ok", "error"] })
+      .default("pending")
+      .notNull(),
+    lastSyncAt: at(),
+    nextPresenceAt: createdAt(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("platform_account_external").on(t.platform, t.externalId),
+    uniqueIndex("platform_account_user").on(t.userId, t.platform),
+    index("platform_account_presence").on(t.platform, t.nextPresenceAt),
+  ],
+);
+
+export const userGame = calltoarms.table(
+  "user_game",
+  {
+    userId: userRef(),
+    gameId: gameRef(),
+    platform: text({ enum: PLATFORMS }).notNull(),
+    playtimeMinutes: integer().default(0).notNull(),
+    recentMinutes: integer().default(0).notNull(),
+    lastPlayedAt: at(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.gameId, t.platform] }),
+    index("user_game_game").on(t.gameId),
+  ],
+);
+
+/** Compteur quotidien des appels à une API externe */
+export const apiBudget = calltoarms.table(
+  "api_budget",
+  {
+    provider: text().notNull(),
+    day: date({ mode: "string" }).notNull(),
+    calls: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.day] })],
+);
+
+// ---------------------------------------------------------------- Présence
+
+export const presence = calltoarms.table(
+  "presence",
+  {
+    userId: userRef(),
+    source: text({ enum: ["steam", "manual"] }).notNull(),
+    state: text({ enum: ["playing", "available"] }).notNull(),
+    gameId: integer().references(() => game.id, { onDelete: "set null" }),
+    note: text(),
+    startedAt: createdAt(),
+    /** Au-delà, l'état est ignoré (worker arrêté, disponibilité terminée) */
+    expiresAt: at().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.source] })],
+);
+
+export const playActivity = calltoarms.table(
+  "play_activity",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: userRef(),
+    gameId: gameRef(),
+    startedAt: createdAt(),
+    endedAt: at(),
+  },
+  (t) => [
+    index("play_activity_user").on(t.userId, t.startedAt),
+    index("play_activity_game").on(t.gameId, t.startedAt),
+  ],
+);
+
+// ---------------------------------------------------------------- Appels
+
+export const call = calltoarms.table(
+  "call",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    hostId: userRef(),
+    gameId: gameRef(),
+    message: text(),
+    /** Places à pourvoir en plus de l'hôte ; null : illimité */
+    slots: integer(),
+    status: text({ enum: ["open", "closed", "expired"] })
+      .default("open")
+      .notNull(),
+    shareToken: text().notNull().unique(),
+    expiresAt: at().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("call_host").on(t.hostId), index("call_open").on(t.status, t.expiresAt)],
+);
+
+export const callRecipient = calltoarms.table(
+  "call_recipient",
+  {
+    callId: uuid()
+      .notNull()
+      .references(() => call.id, { onDelete: "cascade" }),
+    userId: userRef(),
+    response: text({ enum: ["pending", "joining", "soon", "declined"] })
+      .default("pending")
+      .notNull(),
+    respondedAt: at(),
+  },
+  (t) => [primaryKey({ columns: [t.callId, t.userId] }), index("call_recipient_user").on(t.userId)],
+);
+
+// ---------------------------------------------------------------- Sessions planifiées
+
+export const session = calltoarms.table(
+  "session",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    hostId: userRef(),
+    gameId: gameRef(),
+    title: text().notNull(),
+    description: text(),
+    durationMinutes: integer().default(120).notNull(),
+    /** Joueurs au total, hôte compris ; null : illimité */
+    maxPlayers: integer(),
+    status: text({ enum: ["polling", "confirmed", "cancelled"] })
+      .default("polling")
+      .notNull(),
+    /** Date retenue (UTC) */
+    startsAt: at(),
+    reminderSentAt: at(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [index("session_host").on(t.hostId), index("session_starts").on(t.status, t.startsAt)],
+);
+
+const sessionRef = () =>
+  uuid()
+    .notNull()
+    .references(() => session.id, { onDelete: "cascade" });
+
+export const sessionSlot = calltoarms.table(
+  "session_slot",
+  { id: uuid().primaryKey().defaultRandom(), sessionId: sessionRef(), startsAt: at().notNull() },
+  (t) => [uniqueIndex("session_slot_unique").on(t.sessionId, t.startsAt)],
+);
+
+export const sessionVote = calltoarms.table(
+  "session_vote",
+  {
+    slotId: uuid()
+      .notNull()
+      .references(() => sessionSlot.id, { onDelete: "cascade" }),
+    userId: userRef(),
+    vote: text({ enum: ["yes", "maybe", "no"] }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.slotId, t.userId] })],
+);
+
+export const sessionParticipant = calltoarms.table(
+  "session_participant",
+  {
+    sessionId: sessionRef(),
+    userId: userRef(),
+    status: text({ enum: ["invited", "going", "declined"] })
+      .default("invited")
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.userId] }),
+    index("session_participant_user").on(t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------- Notifications
+
+export const notification = calltoarms.table(
+  "notification",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: userRef(),
+    type: text().$type<NotificationType>().notNull(),
+    actorId: uuid().references(() => user.id, { onDelete: "cascade" }),
+    data: jsonb().$type<NotificationData>().default({}).notNull(),
+    readAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notification_user").on(t.userId, t.createdAt)],
+);
+
+export const pushSubscription = calltoarms.table(
+  "push_subscription",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: userRef(),
+    endpoint: text().notNull().unique(),
+    p256dh: text().notNull(),
+    auth: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("push_subscription_user").on(t.userId)],
+);
+
+export const notificationPref = calltoarms.table("notification_pref", {
+  userId: uuid()
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Types dont l'envoi push est coupé */
+  disabledPush: jsonb().$type<NotificationType[]>().default([]).notNull(),
+  /** Heures calmes, en minutes depuis minuit dans le fuseau du joueur ; null : aucune */
+  quietStart: integer(),
+  quietEnd: integer(),
+});
+
+// ---------------------------------------------------------------- Modération
+
+export const report = calltoarms.table(
+  "report",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    reporterId: uuid().references(() => user.id, { onDelete: "set null" }),
+    targetUserId: userRef(),
+    reason: text({
+      enum: ["harassment", "spam", "hate", "impersonation", "minor", "other"],
+    }).notNull(),
+    details: text(),
+    status: text({ enum: ["open", "resolved", "dismissed"] })
+      .default("open")
+      .notNull(),
+    handledBy: uuid().references(() => user.id, { onDelete: "set null" }),
+    handledAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("report_status").on(t.status, t.createdAt)],
+);
+
+export const auditLog = calltoarms.table("audit_log", {
+  id: uuid().primaryKey().defaultRandom(),
+  actorId: uuid().references(() => user.id, { onDelete: "set null" }),
+  action: text().notNull(),
+  target: text().notNull(),
+  createdAt: createdAt(),
+});

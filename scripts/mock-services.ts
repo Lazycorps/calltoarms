@@ -1,0 +1,231 @@
+// Simule Logto, Steam et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
+import { createHash, randomUUID } from "node:crypto";
+import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
+import { SignJWT, exportJWK, generateKeyPair } from "jose";
+
+const PORT = Number(process.env.MOCK_PORT) || 4010;
+const ORIGIN = `http://localhost:${PORT}`;
+const { publicKey, privateKey } = await generateKeyPair("RS256");
+const jwk = { ...(await exportJWK(publicKey)), kid: "mock", alg: "RS256", use: "sig" };
+
+const USERS = ["alice", "bob", "carol", "dave", "admin"];
+const STEAM: Record<string, string> = {
+  alice: "76561190000000001",
+  bob: "76561190000000002",
+  carol: "76561190000000003",
+};
+interface MockGame {
+  id: number;
+  name: string;
+  steam?: number;
+  year: number;
+  max?: number;
+  modes: number[];
+}
+const GAMES: MockGame[] = [
+  { id: 1, name: "Helldivers 2", steam: 553850, year: 2024, max: 4, modes: [1, 3] },
+  { id: 2, name: "Deep Rock Galactic", steam: 548430, year: 2020, max: 4, modes: [1, 3] },
+  { id: 3, name: "Counter-Strike 2", steam: 730, year: 2023, max: 10, modes: [2] },
+  { id: 4, name: "Rocket League", year: 2015, max: 8, modes: [1, 2] },
+  { id: 5, name: "Baldur's Gate 3", steam: 1086940, year: 2023, max: 4, modes: [1, 3] },
+  { id: 6, name: "Hollow Knight", steam: 367520, year: 2017, modes: [1] },
+  { id: 7, name: "Sea of Thieves", steam: 1172620, year: 2018, max: 4, modes: [2, 3] },
+  { id: 8, name: "Mario Kart World", year: 2025, max: 24, modes: [1, 2] },
+  { id: 9, name: "Monster Hunter Wilds", steam: 2246340, year: 2025, max: 4, modes: [1, 3] },
+  { id: 10, name: "Splatoon 3", year: 2022, max: 8, modes: [1, 2] },
+];
+const LIBRARIES: Record<string, [appid: number, minutes: number][]> = {
+  [STEAM.alice!]: [
+    [553850, 5400],
+    [548430, 1260],
+    [367520, 2100],
+  ],
+  [STEAM.bob!]: [
+    [553850, 3000],
+    [730, 48_000],
+    [999_999, 60],
+  ],
+};
+const playing = new Map<string, number>();
+const codes = new Map<string, { user: string; nonce: string; challenge: string }>();
+const signatures = new Set<string>();
+
+const slug = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
+const nameOf = (appid: number) =>
+  GAMES.find((game) => game.steam === appid)?.name ?? "Prototype inconnu";
+const toIgdb = (game: MockGame) => ({
+  id: game.id,
+  name: game.name,
+  slug: slug(game.name),
+  summary: `${game.name} : fiche de démonstration.`,
+  first_release_date: Date.UTC(game.year, 5, 1) / 1000,
+  genres: [{ name: "Action" }],
+  platforms: [{ name: "PC", abbreviation: "PC" }],
+  game_modes: game.modes,
+  multiplayer_modes: game.max ? [{ onlinemax: game.max }] : [],
+  total_rating_count: 100 - game.id,
+});
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  return body;
+}
+const json = (response: ServerResponse, data: unknown) =>
+  response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+const redirect = (response: ServerResponse, url: string) =>
+  response.writeHead(302, { Location: url }).end();
+const choose = (response: ServerResponse, title: string, names: string[], url: URL) =>
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(
+    `<title>${title}</title><h1>${title}</h1>${names
+      .map((name) => {
+        const link = new URL(url);
+        link.searchParams.set("as", name);
+        return `<p><a href="${link.pathname}${link.search.replaceAll("&", "&amp;")}">${name}</a></p>`;
+      })
+      .join("")}`,
+  );
+
+createServer(async (request, response) => {
+  const url = new URL(request.url ?? "/", ORIGIN);
+  const query = url.searchParams;
+  const body = request.method === "POST" ? await readBody(request) : "";
+  const as = query.get("as");
+
+  switch (url.pathname) {
+    case "/health":
+      return response.end("ok");
+    // ---- Logto
+    case "/oidc/auth": {
+      if (!as) return choose(response, "Logto simulé", USERS, url);
+      const code = randomUUID();
+      codes.set(code, {
+        user: as,
+        nonce: query.get("nonce")!,
+        challenge: query.get("code_challenge")!,
+      });
+      const target = new URL(query.get("redirect_uri")!);
+      target.searchParams.set("code", code);
+      target.searchParams.set("state", query.get("state")!);
+      return redirect(response, target.toString());
+    }
+    case "/oidc/token": {
+      const form = new URLSearchParams(body);
+      const code = codes.get(form.get("code") ?? "");
+      codes.delete(form.get("code") ?? "");
+      const challenge = createHash("sha256")
+        .update(form.get("code_verifier") ?? "")
+        .digest("base64url");
+      if (!code || code.challenge !== challenge) return response.writeHead(400).end();
+      const idToken = await new SignJWT({
+        name: code.user[0]!.toUpperCase() + code.user.slice(1),
+        nonce: code.nonce,
+      })
+        .setProtectedHeader({ alg: "RS256", kid: "mock" })
+        .setSubject(`mock-${code.user}`)
+        .setIssuer(`${ORIGIN}/oidc`)
+        .setAudience("mock-app")
+        .setIssuedAt()
+        .setExpirationTime("1h")
+        .sign(privateKey);
+      return json(response, { id_token: idToken, access_token: "mock" });
+    }
+    case "/oidc/jwks":
+      return json(response, { keys: [jwk] });
+    case "/oidc/session/end":
+      return redirect(response, query.get("post_logout_redirect_uri") ?? "/");
+    // ---- Steam
+    case "/openid/login": {
+      if (request.method === "POST") {
+        const valid = signatures.delete(new URLSearchParams(body).get("openid.sig") ?? "");
+        return response.end(`ns:http://specs.openid.net/auth/2.0\nis_valid:${valid}\n`);
+      }
+      if (!as) return choose(response, "Steam simulé", Object.keys(STEAM), url);
+      const sig = randomUUID();
+      signatures.add(sig);
+      const target = new URL(query.get("openid.return_to")!);
+      const id = `https://steamcommunity.com/openid/id/${STEAM[as]}`;
+      const params: Record<string, string> = {
+        ns: "http://specs.openid.net/auth/2.0",
+        mode: "id_res",
+        op_endpoint: `${ORIGIN}/openid/login`,
+        claimed_id: id,
+        identity: id,
+        return_to: query.get("openid.return_to")!,
+        response_nonce: `${new Date().toISOString()}mock`,
+        assoc_handle: "1",
+        signed: "signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle",
+        sig,
+      };
+      for (const [key, value] of Object.entries(params)) {
+        target.searchParams.set(`openid.${key}`, value);
+      }
+      return redirect(response, target.toString());
+    }
+    case "/steam/ISteamUser/GetPlayerSummaries/v2/":
+      return json(response, {
+        response: {
+          players: (query.get("steamids") ?? "").split(",").map((steamid) => {
+            const appid = playing.get(steamid);
+            return {
+              steamid,
+              personaname: Object.keys(STEAM).find((name) => STEAM[name] === steamid),
+              profileurl: `https://steamcommunity.com/profiles/${steamid}`,
+              ...(appid ? { gameid: String(appid), gameextrainfo: nameOf(appid) } : {}),
+            };
+          }),
+        },
+      });
+    case "/steam/IPlayerService/GetOwnedGames/v1/": {
+      const library = LIBRARIES[query.get("steamid") ?? ""];
+      return json(response, {
+        response: library
+          ? {
+              game_count: library.length,
+              games: library.map(([appid, minutes]) => ({
+                appid,
+                name: nameOf(appid),
+                playtime_forever: minutes,
+                rtime_last_played: 1_766_000_000,
+              })),
+            }
+          : {},
+      });
+    }
+    // Pilotage : /control/playing?user=bob&appid=553850 (sans appid : arrête de jouer)
+    case "/control/playing": {
+      const id = STEAM[query.get("user") ?? ""]!;
+      if (query.get("appid")) playing.set(id, Number(query.get("appid")));
+      else playing.delete(id);
+      return response.end("ok");
+    }
+    // ---- IGDB
+    case "/twitch/token":
+      return json(response, { access_token: "mock", expires_in: 3600 });
+    case "/igdb/games": {
+      const search = /search "([^"]*)"/.exec(body)?.[1]?.toLowerCase();
+      const ids = /where id = \(([^)]*)\)/.exec(body)?.[1]?.split(",").map(Number);
+      const found = GAMES.filter((game) =>
+        search ? game.name.toLowerCase().includes(search) : ids?.includes(game.id),
+      );
+      return json(response, found.map(toIgdb));
+    }
+    case "/igdb/external_games": {
+      const uids = [...body.matchAll(/"(\d+)"/g)].map((match) => match[1]);
+      return json(
+        response,
+        GAMES.filter((game) => uids.includes(String(game.steam))).map((game) => ({
+          uid: String(game.steam),
+          game: game.id,
+        })),
+      );
+    }
+    case "/igdb/popularity_primitives":
+      return json(
+        response,
+        GAMES.slice(0, 7).map((game) => ({ game_id: game.id, value: 100 - game.id })),
+      );
+    default:
+      return response.writeHead(404).end();
+  }
+}).listen(PORT, () => console.warn(`Services simulés : ${ORIGIN}`));
