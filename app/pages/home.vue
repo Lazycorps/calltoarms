@@ -14,12 +14,12 @@ useHead({ title: "Calltoarms" });
 </script>
 
 <template>
-  <div class="grid gap-10 pb-8">
+  <div class="grid grid-cols-1 gap-10 pb-8">
     <h1 class="text-4xl font-semibold">
       {{ $t("home.hello", { name: store.me?.displayName ?? "" }) }}
     </h1>
 
-    <div class="grid gap-10 lg:grid-cols-[1.5fr_1fr]">
+    <div class="grid grid-cols-1 gap-10 lg:grid-cols-[1.5fr_1fr]">
       <section>
         <SectionHead :title="$t('home.calls')" />
         <USkeleton v-if="!live.ready && !live.failed" class="h-44" />
@@ -32,7 +32,7 @@ useHead({ title: "Calltoarms" });
         </div>
       </section>
 
-      <div class="grid content-start gap-10">
+      <div class="grid grid-cols-1 content-start gap-10">
         <section>
           <SectionHead :title="$t('home.friends')" />
           <ul v-if="present.length" class="divide-y divide-default">

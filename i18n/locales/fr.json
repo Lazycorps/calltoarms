@@ -294,6 +294,7 @@
     "session_cancelled": "La session « {title} » est annulée",
     "session_reminder": "« {title} » commence bientôt",
     "psn_expiring": "Le jeton PlayStation doit être renouvelé",
+    "report_received": "Un signalement attend la modération",
     "community_invite": "{actor} t'invite dans la communauté « {title} »",
     "call_received_group": "{actor} appelle « {community} » sur {game}",
     "session_invite_group": "{actor} propose la session « {title} » à « {community} »",

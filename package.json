@@ -7,6 +7,7 @@
     "dev:mock": "nuxt dev --dotenv .env.mock",
     "dev:login": "node --env-file=.env --env-file=.env.login node_modules/nuxt/bin/nuxt.mjs dev",
     "mock": "node scripts/mock-services.ts",
+    "demo": "node --env-file=.env.mock scripts/demo.ts",
     "build": "nuxt build",
     "preview:mock": "node --env-file=.env.mock .output/server/index.mjs",
     "postinstall": "nuxt prepare",

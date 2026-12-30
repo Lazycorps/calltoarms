@@ -7,6 +7,7 @@ import * as calls from "../../server/utils/services/callService";
 import * as chat from "../../server/utils/services/chatService";
 import * as communities from "../../server/utils/services/communityService";
 import * as moderation from "../../server/utils/services/moderationService";
+import { markNotificationsRead } from "../../server/utils/services/notificationService";
 import * as sessions from "../../server/utils/services/sessionService";
 import { deleteUser, exportUserData, purgeOldData } from "../../server/utils/services/userService";
 import type { ReportSubject } from "../../shared/utils/validation";
@@ -83,6 +84,21 @@ it("on ne signale que ce qu'on peut lire, et pas ses propres textes", async () =
   await send(alice, aboutMessage());
   await send(alice, { kind: "user", targetUserId: bob });
   expect(await moderation.listReports()).toHaveLength(2);
+});
+
+it("les administrateurs sont prévenus, une fois tant qu'ils n'ont pas lu", async () => {
+  await db.update(user).set({ role: "admin" }).where(eq(user.id, admin));
+  const alerts = () => db.$count(notification, eq(notification.type, "report_received"));
+  await send(alice, aboutMessage());
+  await send(bob, aboutGroup());
+  expect(await alerts()).toBe(1);
+  await markNotificationsRead(admin);
+  await send(alice, { kind: "user", targetUserId: bob });
+  expect(await alerts()).toBe(2);
+  // Celui qui signale n'a pas à être prévenu
+  await markNotificationsRead(admin);
+  await send(admin, { kind: "user", targetUserId: bob });
+  expect(await alerts()).toBe(2);
 });
 
 it("un administrateur ne retire qu'un message signalé", async () => {

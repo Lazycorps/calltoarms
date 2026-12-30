@@ -56,7 +56,7 @@ const actions = (channel: ChannelDTO) => [
 </script>
 
 <template>
-  <div class="grid gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-6">
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-6">
     <nav :aria-label="$t('chat.channels')" class="min-w-0">
       <ul class="flex gap-1 overflow-x-auto md:grid md:overflow-visible">
         <li

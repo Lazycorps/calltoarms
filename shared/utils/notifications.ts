@@ -12,6 +12,6 @@ export function notificationLink(type: NotificationType, data: NotificationData)
   if (data.sessionId) return `/sessions/${data.sessionId}`;
   if (data.communitySlug) return `/communities/${data.communitySlug}?salon=${data.channelId}`;
   if (data.communityToken) return `/i/${data.communityToken}`;
-  if (type === "psn_expiring") return "/admin";
+  if (type === "psn_expiring" || type === "report_received") return "/admin";
   return type.startsWith("friend") ? "/friends" : "/home";
 }

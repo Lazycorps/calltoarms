@@ -1,12 +1,21 @@
 import { alias } from "drizzle-orm/pg-core";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { ReportDTO } from "../../../shared/types/api";
 import type { ReportReason, ReportSubject } from "../../../shared/utils/validation";
-import { auditLog, community, communityMember, message, report, user } from "../../database/schema";
+import {
+  auditLog,
+  community,
+  communityMember,
+  message,
+  notification,
+  report,
+  user,
+} from "../../database/schema";
 import { db } from "../drizzle";
 import { fail } from "../errors";
 import { publish } from "../realtime";
 import { findMessage, removeMessage } from "./chatService";
+import { notify } from "./notificationService";
 import { findCommunity, toPlayerCard } from "./visibilityService";
 
 /** Ce qui est signalé, seulement si le joueur y a accès, avec une copie du texte */
@@ -63,6 +72,26 @@ export async function createReport(
   await db
     .insert(report)
     .values({ reporterId, reason: input.reason, details: input.details, ...values });
+  await alertAdmins(reporterId);
+}
+
+/** Une seule alerte à la fois : pas de nouvelle tant que la précédente n'est pas lue */
+async function alertAdmins(reporterId: string): Promise<void> {
+  const waiting = db
+    .select({ id: notification.id })
+    .from(notification)
+    .where(
+      and(
+        eq(notification.userId, user.id),
+        eq(notification.type, "report_received"),
+        isNull(notification.readAt),
+      ),
+    );
+  const admins = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.role, "admin"), ne(user.id, reporterId), notExists(waiting)));
+  await notify({ userIds: admins.map((row) => row.id), type: "report_received" });
 }
 
 export async function listReports(): Promise<ReportDTO[]> {

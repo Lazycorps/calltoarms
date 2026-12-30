@@ -17,9 +17,10 @@ export type NotificationType =
   | "session_reminder"
   | "community_invite"
   | "community_mention"
-  | "psn_expiring";
+  | "psn_expiring"
+  | "report_received";
 
-/** Notifications réglables par le joueur ; `psn_expiring` ne concerne que les administrateurs */
+/** Notifications réglables par le joueur ; les autres ne concernent que les administrateurs */
 export const NOTIFICATION_TYPES: NotificationType[] = [
   "friend_request",
   "friend_accepted",

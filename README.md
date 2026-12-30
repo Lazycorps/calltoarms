@@ -12,9 +12,13 @@ docker compose up -d
 docker compose exec db createdb -U calltoarms calltoarms_mock   # une seule fois
 pnpm mock       # premier terminal : services simulés
 pnpm dev:mock   # second terminal : http://localhost:3000
+pnpm demo       # facultatif : joueurs, communautés, messages, appel et signalement
 ```
 
-La page de connexion simulée propose alice, bob, carol, dave et admin (modération).
+`pnpm demo` n'écrit que dans la base simulée. `pnpm test:e2e` vide cette base : relancer ensuite.
+Pour voir le chat en direct, ouvrir deux navigateurs, l'un connecté en alice, l'autre en bob.
+
+La page de connexion simulée propose alice, bob, carol, dave, erin, frank et admin (modération).
 Dans la page Modération, n'importe quel jeton PlayStation de 20 caractères convient.
 Pour simuler un jeu lancé : `http://localhost:4010/control/playing?user=bob&appid=553850`,
 ou sur Xbox `http://localhost:4010/control/xbox-playing?user=bob&title=1` (Sea of Thieves).
@@ -57,6 +61,17 @@ pnpm check && pnpm typecheck && pnpm test
 pnpm test:integration        # base calltoarms_test (createdb, comme ci-dessus)
 pnpm build && pnpm test:e2e  # base calltoarms_mock, services simulés
 ```
+
+## Communautés
+
+- **Rôles** : le propriétaire gère salons, rôles et réglages ; les modérateurs suppriment des
+  messages, excluent et bannissent. Limites dans `shared/utils/community.ts` et `shared/utils/chat.ts`.
+- **Vie privée** : la présence n'est montrée aux membres qui ne sont pas amis que si le joueur
+  l'accepte, communauté par communauté. La bibliothèque reste réservée aux amis.
+- **Signalements** : page Modération, avec une copie du texte signalé. Suspendre une communauté la
+  rend introuvable, avec son chat, ses appels et ses sessions ; la rétablir rend tout.
+- **Conservation** : un message supprimé est effacé après 30 jours, la copie d'un texte signalé 30
+  jours après la décision.
 
 ## Données des plateformes
 

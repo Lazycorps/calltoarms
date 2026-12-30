@@ -80,7 +80,7 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
 </script>
 
 <template>
-  <div v-if="community" class="grid" :class="chatting ? 'gap-4' : 'gap-8 pb-8'">
+  <div v-if="community" class="grid grid-cols-1" :class="chatting ? 'gap-4' : 'gap-8 pb-8'">
     <header class="flex flex-wrap items-start gap-5">
       <GameCover
         v-if="community.game && !chatting"
@@ -122,7 +122,13 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
     </header>
 
     <template v-if="community.membership">
-      <UTabs v-model="tab" :items="tabs" :content="false" variant="link" />
+      <UTabs
+        v-model="tab"
+        :items="tabs"
+        :content="false"
+        variant="link"
+        :ui="{ trigger: 'max-[24rem]:px-1 max-[24rem]:text-xs' }"
+      />
       <CommunityChat v-if="tab === 'chat'" :community="community" />
       <CommunityPlay v-else-if="tab === 'play'" class="max-w-3xl" :community="community" />
       <div v-else-if="tab === 'people'" class="grid gap-10 lg:grid-cols-[1.6fr_1fr] lg:gap-12">
@@ -136,7 +142,7 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
         </div>
         <CommunityInvite class="content-start" :community="community" @changed="refresh()" />
       </div>
-      <section v-else class="grid max-w-xl justify-items-start gap-6">
+      <section v-else class="grid max-w-xl grid-cols-1 justify-items-start gap-6">
         <USwitch
           :model-value="community.membership.showPresence"
           :label="$t('community.showPresence')"
