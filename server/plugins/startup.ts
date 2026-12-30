@@ -1,7 +1,7 @@
 import { appRole } from "../utils/config";
 import { startJobs, stopJobs } from "../utils/jobs";
 import { startRealtime } from "../utils/realtime";
-import { databaseReady } from "../utils/ready";
+import { databaseReady, waitForDatabase } from "../utils/ready";
 import { startWorker } from "../utils/worker";
 
 /** Démarrage : migrations, puis temps réel (web) et tâches de fond (worker) */
@@ -9,7 +9,8 @@ export default defineNitroPlugin((nitroApp) => {
   if (import.meta.prerender) return;
   const role = appRole();
   const ready = (async () => {
-    await databaseReady();
+    // En développement, Docker est parfois lancé après l'application : on attend la base
+    await (import.meta.dev ? waitForDatabase() : databaseReady());
     if (role !== "worker") await startRealtime();
     const boss = await startJobs(role !== "web");
     if (role !== "web") await startWorker(boss);
@@ -21,7 +22,8 @@ export default defineNitroPlugin((nitroApp) => {
     throw error;
   });
   nitroApp.hooks.hook("request", async () => {
-    await ready;
+    // Sans base, répondre par une erreur plutôt que de laisser la page charger sans fin
+    await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 5_000))]);
   });
   nitroApp.hooks.hook("close", async () => {
     await stopJobs();

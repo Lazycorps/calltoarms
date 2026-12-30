@@ -4,7 +4,7 @@ import { syncAchievements } from "./services/achievementService";
 import { expireCalls } from "./services/callService";
 import { computeTrends, rematchGames } from "./services/gameService";
 import { deliverPush } from "./services/notificationService";
-import { schedulePlatformSyncs, syncLibrary } from "./services/platformService";
+import { resumePendingSyncs, schedulePlatformSyncs, syncLibrary } from "./services/platformService";
 import { pollSteamPresence, pollXboxPresence } from "./services/presenceService";
 import { warnPsnExpiry } from "./services/psnAccountService";
 import { sendReminders } from "./services/sessionService";
@@ -54,6 +54,7 @@ export async function startWorker(boss: PgBoss): Promise<void> {
     });
     await boss.schedule(name, cron);
   }
+  await resumePendingSyncs();
   // Premier démarrage : ne pas attendre la nuit pour avoir des tendances
   await boss.send("daily-trends");
 }

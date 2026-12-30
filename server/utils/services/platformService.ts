@@ -178,6 +178,15 @@ export async function unlinkPlatform(
   await publish(await getFriendIds(userId), { type: "presence" });
 }
 
+/** Au démarrage : relance les synchronisations demandées pendant que la file était arrêtée */
+export async function resumePendingSyncs(): Promise<void> {
+  const accounts = await db
+    .select({ userId: platformAccount.userId, platform: platformAccount.platform })
+    .from(platformAccount)
+    .where(eq(platformAccount.syncStatus, "pending"));
+  for (const account of accounts) await enqueue("platform-sync", account);
+}
+
 export async function requestSync(userId: string, platform: LinkedPlatform): Promise<void> {
   const [account] = await db
     .update(platformAccount)
