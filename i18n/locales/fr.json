@@ -232,7 +232,9 @@
       "impersonation": "Usurpation d'identité",
       "minor": "Joueur de moins de 16 ans",
       "other": "Autre"
-    }
+    },
+    "titleMessage": "Signaler un message de {name}",
+    "copy": "La modération reçoit une copie du texte concerné."
   },
   "sessions": {
     "title": "Sessions",
@@ -389,8 +391,6 @@
     "noReports": "Aucun signalement.",
     "resolve": "Traité",
     "dismiss": "Sans suite",
-    "suspend": "Suspendre",
-    "restore": "Rétablir",
     "games": "Jeux non reconnus",
     "noGames": "Tous les jeux importés sont reconnus.",
     "merge": "Rattacher",
@@ -428,6 +428,22 @@
         "empty": "« À propos » : vide sur ce profil. Écris-y un mot, puis réessaie.",
         "hidden": "« À propos » : PSN ne donne pas ce texte."
       }
+    },
+    "kind": {
+      "user": "Joueur :",
+      "message": "Message de",
+      "community": "Communauté :"
+    },
+    "gone": "supprimée",
+    "inCommunity": "Dans « {name} »",
+    "removeMessage": "Supprimer le message",
+    "suspendPlayer": "Suspendre le joueur",
+    "restorePlayer": "Rétablir le joueur",
+    "suspendCommunity": "Suspendre la communauté",
+    "restoreCommunity": "Rétablir la communauté",
+    "suspendConfirm": {
+      "players": "Suspendre {name} ? Son compte est déconnecté et disparaît pour les autres joueurs.",
+      "communities": "Suspendre « {name} » ? Aucun membre n'y a plus accès, tant que tu ne la rétablis pas."
     }
   },
   "errors": {
@@ -481,7 +497,8 @@
     "channel_not_found": "Ce salon est introuvable.",
     "message_not_found": "Ce message n'est plus disponible.",
     "too_many_channels": "Une communauté a 20 salons au maximum.",
-    "last_channel": "Garde au moins un salon."
+    "last_channel": "Garde au moins un salon.",
+    "self_report": "Tu ne peux pas te signaler toi-même."
   },
   "library": {
     "add": "Ajouter un jeu",
@@ -662,7 +679,8 @@
       "all": "De tout, messages compris",
       "calls": "Des appels, des sessions et des mentions",
       "none": "De rien"
-    }
+    },
+    "report": "Signaler la communauté"
   },
   "chat": {
     "firstChannel": "général",

@@ -224,7 +224,19 @@ export async function exportUserData(current: AuthUser) {
     ),
     pick(db.select().from(schema.sessionVote).where(eq(schema.sessionVote.userId, id))),
     pick(db.select().from(schema.notification).where(eq(schema.notification.userId, id))),
-    pick(db.select().from(schema.report).where(eq(schema.report.reporterId, id))),
+    // Sans la copie du texte, qui est celui d'un autre joueur, ni le nom du modérateur
+    pick(
+      db
+        .select({
+          kind: schema.report.kind,
+          reason: schema.report.reason,
+          details: schema.report.details,
+          status: schema.report.status,
+          createdAt: schema.report.createdAt,
+        })
+        .from(schema.report)
+        .where(eq(schema.report.reporterId, id)),
+    ),
     pick(
       db
         .select({
@@ -304,6 +316,12 @@ export async function purgeOldData(): Promise<void> {
     .where(and(sql`${schema.call.status} <> 'open'`, lt(schema.call.createdAt, daysAgo(90))));
   // Gardés un temps pour juger un signalement, puis effacés pour de bon
   await db.delete(schema.message).where(lt(schema.message.deletedAt, daysAgo(30)));
+  await db
+    .update(schema.report)
+    .set({ excerpt: null })
+    .where(
+      and(lt(schema.report.handledAt, daysAgo(30)), sql`${schema.report.excerpt} is not null`),
+    );
   await db.delete(schema.psnLink).where(lt(schema.psnLink.createdAt, daysAgo(1)));
   // Inscriptions jamais terminées
   await db.delete(user).where(and(isNull(user.username), lt(user.createdAt, daysAgo(30))));

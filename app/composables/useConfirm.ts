@@ -1,4 +1,4 @@
-import type { PlayerCard } from "#shared/types/api";
+import type { ReportSubject } from "#shared/utils/validation";
 import { ConfirmDialog, ReportDialog } from "#components";
 
 /** Demande une confirmation avant une action difficile à annuler */
@@ -13,8 +13,8 @@ export function useConfirm() {
 export function useReport() {
   const overlay = useOverlay();
   return {
-    open: (player: PlayerCard) => {
-      void overlay.create(ReportDialog, { destroyOnClose: true, props: { player } }).open();
+    open: (subject: ReportSubject, name: string) => {
+      void overlay.create(ReportDialog, { destroyOnClose: true, props: { subject, name } }).open();
     },
   };
 }

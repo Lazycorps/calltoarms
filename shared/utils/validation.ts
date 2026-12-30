@@ -13,6 +13,15 @@ export const REPORT_REASONS = [
   "minor",
   "other",
 ] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const reportSubject = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("user"), targetUserId: z.uuid() }),
+  z.strictObject({ kind: z.literal("message"), messageId: z.int().positive() }),
+  /** Adresse (slug) de la communauté */
+  z.strictObject({ kind: z.literal("community"), community: z.string().min(1).max(100) }),
+]);
+export type ReportSubject = z.infer<typeof reportSubject>;
 
 export const isUsernameValid = (value: string) =>
   USERNAME_PATTERN.test(value) && !RESERVED.has(value.toLowerCase());

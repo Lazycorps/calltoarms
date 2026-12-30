@@ -16,6 +16,7 @@ import { getGame } from "./gameService";
 import { notify } from "./notificationService";
 import {
   activeUser,
+  communityOpen,
   getCommunityLinks,
   getFriendIds,
   lockCommunityAudience,
@@ -110,6 +111,7 @@ const participates = (userId: string) =>
     sql`exists (select 1 from ${sessionParticipant} where ${sessionParticipant.sessionId} = ${session.id} and ${sessionParticipant.userId} = ${userId})`,
     // Un blocage avec l'hôte retire l'accès à la session
     notBlockedWith(userId, session.hostId),
+    communityOpen(session.communityId),
     sql`exists (select 1 from ${user} where ${user.id} = ${session.hostId} and ${user.suspendedAt} is null)`,
   );
 
@@ -415,6 +417,7 @@ export async function sendReminders(): Promise<void> {
       and(
         eq(session.status, "confirmed"),
         isNull(session.reminderSentAt),
+        communityOpen(session.communityId),
         gt(session.startsAt, now),
         lte(session.startsAt, new Date(now.getTime() + REMINDER_MINUTES * 60_000)),
       ),

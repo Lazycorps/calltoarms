@@ -6,6 +6,9 @@ const { t } = useI18n();
 const store = useMeStore();
 const toast = useToast();
 const confirm = useConfirm();
+const reports = useReport();
+const report = () =>
+  reports.open({ kind: "community", community: slug }, community.value?.name ?? "");
 const { busy, run } = useAction();
 const slug = String(route.params.slug);
 const url = `/api/communities/${slug}`;
@@ -97,13 +100,17 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
           {{ community.description }}
         </p>
       </div>
-      <UButton
-        v-if="!community.membership"
-        size="lg"
-        :label="$t('community.join')"
-        :loading="busy"
-        @click="join"
-      />
+      <div v-if="!community.membership" class="flex flex-wrap gap-2">
+        <UButton size="lg" :label="$t('community.join')" :loading="busy" @click="join" />
+        <UButton
+          size="lg"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-flag"
+          :label="$t('player.report')"
+          @click="report"
+        />
+      </div>
       <UButton
         v-else-if="community.role === 'owner' && !chatting"
         color="neutral"
@@ -165,15 +172,23 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
           :disabled="busy"
           @click="destroy"
         />
-        <UButton
-          v-else
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-log-out"
-          :label="$t('community.leave')"
-          :disabled="busy"
-          @click="leave"
-        />
+        <div v-else class="flex flex-wrap gap-2">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-log-out"
+            :label="$t('community.leave')"
+            :disabled="busy"
+            @click="leave"
+          />
+          <UButton
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-flag"
+            :label="$t('community.report')"
+            @click="report"
+          />
+        </div>
       </section>
     </template>
     <CommunityForm v-model:open="editing" :community="community" @saved="refresh()" />

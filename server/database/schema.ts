@@ -674,12 +674,20 @@ export const channelRead = calltoarms.table(
 
 // ---------------------------------------------------------------- Modération
 
+export const REPORT_KINDS = ["user", "message", "community"] as const;
+
 export const report = calltoarms.table(
   "report",
   {
     id: uuid().primaryKey().defaultRandom(),
     reporterId: uuid().references(() => user.id, { onDelete: "set null" }),
-    targetUserId: userRef(),
+    kind: text({ enum: REPORT_KINDS }).default("user").notNull(),
+    /** Joueur visé, ou auteur du message ; vide pour une communauté */
+    targetUserId: uuid().references(() => user.id, { onDelete: "cascade" }),
+    messageId: bigint({ mode: "number" }).references(() => message.id, { onDelete: "set null" }),
+    communityId: uuid().references(() => community.id, { onDelete: "set null" }),
+    /** Copie du texte signalé, pour juger même après sa suppression ; effacée par la purge */
+    excerpt: text(),
     reason: text({
       enum: ["harassment", "spam", "hate", "impersonation", "minor", "other"],
     }).notNull(),

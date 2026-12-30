@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { MOCK } from "../../playwright.config";
 import { join } from "./helpers";
 
-test("PlayStation : compte dédié, liaison par code, arrêt d'urgence", async ({ browser }) => {
+test("administration : compte PlayStation dédié, puis signalements", async ({ browser }) => {
   const [admin, gina] = await Promise.all([
     join(browser, "admin", "/home", "sam"),
     join(browser, "gina"),
@@ -51,5 +51,49 @@ test("PlayStation : compte dédié, liaison par code, arrêt d'urgence", async (
     await expect(admin.getByText("Arrêté", { exact: true })).toBeVisible();
     await gina.goto("/u/gina/library?tab=games");
     await expect(gina.getByRole("article")).toHaveCount(2);
+  });
+
+  await test.step("un message et une communauté signalés sont retirés", async () => {
+    const { slug } = await (
+      await gina.request.post("/api/communities", {
+        data: {
+          name: "Le bazar",
+          description: "Tout est permis",
+          visibility: "private",
+          gameId: null,
+        },
+      })
+    ).json();
+    const { membership } = await (await gina.request.get(`/api/communities/${slug}`)).json();
+    await gina.goto(`/communities/${slug}`);
+    await gina.getByRole("textbox", { name: "Écrire dans « général »" }).fill("Une insulte");
+    await gina.keyboard.press("Enter");
+    await admin.goto(`/i/${membership.inviteToken}`);
+    await admin.getByRole("button", { name: "Rejoindre" }).click();
+    const bad = admin.getByRole("article").filter({ hasText: "Une insulte" });
+    await bad.hover();
+    await bad.getByRole("button", { name: "Actions sur le message" }).click();
+    await admin.getByRole("menuitem", { name: "Signaler" }).click();
+    await expect(admin.getByRole("dialog")).toContainText("Signaler un message de");
+    await admin.getByRole("button", { name: "Envoyer le signalement" }).click();
+    await expect(admin.getByRole("dialog")).toBeHidden();
+    await admin.getByRole("tab", { name: "Réglages" }).click();
+    await admin.getByRole("button", { name: "Signaler la communauté" }).click();
+    await admin.getByRole("button", { name: "Envoyer le signalement" }).click();
+    await expect(admin.getByRole("dialog")).toBeHidden();
+
+    await admin.goto("/admin");
+    const reported = admin.getByRole("listitem").filter({ hasText: "Une insulte" });
+    await expect(reported).toBeVisible();
+    if (process.env.SHOTS)
+      await admin.screenshot({ path: `${process.env.SHOTS}/admin.png`, fullPage: true });
+    await reported.getByRole("button", { name: "Supprimer le message" }).click();
+    await admin.getByRole("button", { name: "Confirmer" }).click();
+    await expect(gina.getByText("Aucun message.")).toBeVisible();
+    const group = admin.getByRole("listitem").filter({ hasText: "Tout est permis" });
+    await group.getByRole("button", { name: "Suspendre la communauté" }).click();
+    await admin.getByRole("button", { name: "Confirmer" }).click();
+    await expect(gina).toHaveURL(/\/communities$/);
+    await expect(group.getByRole("button", { name: "Rétablir la communauté" })).toBeVisible();
   });
 });

@@ -9,6 +9,7 @@ import { getFriendOwnerIds, getGame } from "./gameService";
 import { notify } from "./notificationService";
 import {
   activeUser,
+  communityOpen,
   getCommunityLinks,
   getFriendIds,
   lockCommunityAudience,
@@ -180,14 +181,17 @@ const involves = (userId: string) =>
     sql`exists (select 1 from ${callRecipient} where ${callRecipient.callId} = ${call.id} and ${callRecipient.userId} = ${userId})`,
   );
 
-const activeHost = sql`exists (select 1 from ${user} where ${user.id} = ${call.hostId} and ${user.suspendedAt} is null)`;
+const reachable = and(
+  sql`exists (select 1 from ${user} where ${user.id} = ${call.hostId} and ${user.suspendedAt} is null)`,
+  communityOpen(call.communityId),
+);
 
 export async function listActiveCalls(userId: string): Promise<CallDTO[]> {
   const rows = await db
     .select()
     .from(call)
     .where(
-      and(involves(userId), activeHost, eq(call.status, "open"), gt(call.expiresAt, new Date())),
+      and(involves(userId), reachable, eq(call.status, "open"), gt(call.expiresAt, new Date())),
     )
     .orderBy(desc(call.createdAt))
     .limit(50);
@@ -198,7 +202,7 @@ export async function getCall(userId: string, callId: string): Promise<CallDTO> 
   const rows = await db
     .select()
     .from(call)
-    .where(and(eq(call.id, callId), involves(userId), activeHost));
+    .where(and(eq(call.id, callId), involves(userId), reachable));
   if (!rows.length) throw fail(404, "call_not_found");
   return (await toDTOs(userId, rows))[0]!;
 }
@@ -224,6 +228,7 @@ export async function getCallPreview(token: string, viewerId?: string): Promise<
     .where(
       and(
         eq(call.shareToken, token),
+        reachable,
         activeUser,
         viewerId ? notBlockedWith(viewerId, call.hostId) : undefined,
       ),
@@ -263,7 +268,12 @@ export async function respondToCall(
     const [row] = await tx
       .select()
       .from(call)
-      .where("token" in by ? eq(call.shareToken, by.token) : eq(call.id, by.callId))
+      .where(
+        and(
+          "token" in by ? eq(call.shareToken, by.token) : eq(call.id, by.callId),
+          communityOpen(call.communityId),
+        ),
+      )
       .for("update");
     if (!row || row.hostId === userId) throw fail(404, "call_not_found");
     const recipients = await tx

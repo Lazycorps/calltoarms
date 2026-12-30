@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { REPORT_REASONS, optionalText } from "#shared/utils/validation";
+import { REPORT_REASONS, optionalText, reportSubject } from "#shared/utils/validation";
 import { defineApi } from "~~/server/utils/api";
 import { createReport } from "~~/server/utils/services/moderationService";
 
 const schema = z.strictObject({
-  targetUserId: z.uuid(),
+  subject: reportSubject,
   reason: z.enum(REPORT_REASONS),
   details: optionalText(1000),
 });

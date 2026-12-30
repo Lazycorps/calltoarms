@@ -11,6 +11,7 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 const store = useMeStore();
+const report = useReport();
 const { time, dateTime } = useFormat();
 const choosing = ref(false);
 const mine = computed(() => props.message.author.id === store.me?.id);
@@ -20,7 +21,17 @@ const actions = computed(() => [
     { label: t("chat.reply"), icon: "i-lucide-reply", onSelect: () => emit("reply") },
     ...(mine.value
       ? [{ label: t("chat.edit"), icon: "i-lucide-pencil", onSelect: () => emit("edit") }]
-      : []),
+      : [
+          {
+            label: t("player.report"),
+            icon: "i-lucide-flag",
+            onSelect: () =>
+              report.open(
+                { kind: "message", messageId: props.message.id },
+                props.message.author.displayName,
+              ),
+          },
+        ]),
   ],
   ...(mine.value || canModerate(props.role)
     ? [

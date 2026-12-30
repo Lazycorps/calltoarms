@@ -26,6 +26,10 @@ export function useChannel(channelId: string) {
     const known = new Set(items.value.map((item) => item.clientId));
     return outgoing.value.filter((item) => !known.has(item.clientId));
   });
+  // Oublié dès qu'il arrive, sinon il reviendrait « en envoi » une fois supprimé
+  watch(items, () => {
+    if (waiting.value.length < outgoing.value.length) outgoing.value = waiting.value;
+  });
 
   async function load() {
     try {

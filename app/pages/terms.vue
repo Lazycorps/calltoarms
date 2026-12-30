@@ -24,8 +24,20 @@ useSeoMeta({ title: "Conditions d'utilisation - Calltoarms" });
       </li>
     </ul>
     <p>
-      Tu peux bloquer ou signaler un joueur depuis son profil. La modération peut suspendre un
-      compte qui ne respecte pas ces règles. Pour contester une décision : contact@lazycorps.com.
+      Ces règles valent partout : profils, appels, sessions et communautés. Tu peux bloquer ou
+      signaler un joueur depuis son profil, et signaler un message ou une communauté.
+    </p>
+    <h2>Communautés</h2>
+    <p>
+      Le propriétaire et les modérateurs d'une communauté veillent au respect de ces règles. Ils
+      peuvent supprimer des messages, exclure ou bannir un membre. Tu restes responsable de ce que
+      tu écris, et tu nous autorises à l'afficher aux membres de la communauté.
+    </p>
+    <h2>Modération</h2>
+    <p>
+      Les signalements sont examinés par une personne. La modération peut supprimer un message, ou
+      suspendre une communauté ou un compte qui ne respecte pas ces règles. Pour contester une
+      décision ou nous signaler un contenu illégal sans avoir de compte : contact@lazycorps.com.
     </p>
     <h2>Disponibilité</h2>
     <p>

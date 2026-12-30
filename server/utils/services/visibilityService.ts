@@ -47,6 +47,12 @@ export function notBlockedWith(viewerId: string, column: SQLWrapper): SQL {
     (${block.blockerId} = ${column} and ${block.blockedId} = ${viewerId}))`;
 }
 
+/** Condition SQL : hors de tout groupe, ou dans une communauté non suspendue */
+export function communityOpen(column: SQLWrapper): SQL {
+  return sql`not exists (select 1 from ${community} where
+    ${community.id} = ${column} and ${community.suspendedAt} is not null)`;
+}
+
 /** Condition SQL : compte inscrit et non suspendu */
 export const activeUser = and(isNotNull(user.username), isNull(user.suspendedAt))!;
 

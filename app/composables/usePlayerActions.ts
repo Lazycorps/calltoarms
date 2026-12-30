@@ -57,7 +57,8 @@ export function usePlayerActions(player: () => PlayerCard & { muted?: boolean })
       {
         label: t("player.report"),
         icon: "i-lucide-flag",
-        onSelect: (): void => report.open(player()),
+        onSelect: (): void =>
+          report.open({ kind: "user", targetUserId: player().id }, player().displayName),
       },
       {
         label: t("friends.block"),

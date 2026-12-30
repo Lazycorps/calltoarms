@@ -18,6 +18,13 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
       </li>
       <li>Tes amis, joueurs bloqués, appels, réponses, sessions et votes.</li>
       <li>
+        Tes communautés : rôle, réglages, messages, réactions et dernier message lu dans chaque
+        salon.
+      </li>
+      <li>
+        Les signalements que tu envoies, avec une copie du message ou de la présentation signalés.
+      </li>
+      <li>
         Si tu relies Steam, PlayStation ou Xbox : identifiant, pseudo et avatar de ce compte, jeux,
         temps de jeu total et par jour, dernière partie et succès, mis à jour régulièrement. Pour
         Steam et Xbox, aussi le jeu en cours. Pour Xbox, une autorisation fournie par Microsoft,
@@ -37,8 +44,17 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
     <p>
       Tes amis voient ce à quoi tu joues, ta bibliothèque et tes succès, sauf si tu coupes ces
       réglages. Les autres joueurs voient ton pseudo, ton avatar et ta présentation. Une personne
-      qui ouvre le lien d'un appel voit ton nom, le jeu et ton message. La modération consulte les
-      signalements.
+      qui ouvre le lien d'un appel voit ton nom, le jeu et ton message.
+    </p>
+    <p>
+      Les membres d'une communauté voient que tu en fais partie, tes messages et tes réactions, y
+      compris ceux qui arrivent après toi. Dans une communauté publique, tout joueur inscrit peut
+      devenir membre. Ils ne voient à quoi tu joues que si tu l'acceptes dans les réglages de cette
+      communauté, et jamais ta bibliothèque. Les discussions ne sont pas chiffrées de bout en bout.
+    </p>
+    <p>
+      Les modérateurs d'une communauté peuvent y supprimer des messages. La modération de Calltoarms
+      consulte les signalements et le texte signalé, pas le reste des discussions.
     </p>
     <h2>Services extérieurs</h2>
     <p>
@@ -52,6 +68,11 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
       <li>Notifications et appels terminés : 90 jours.</li>
       <li>Historique des parties : 1 an.</li>
       <li>
+        Messages : tant que le salon existe. Un message supprimé disparaît aussitôt pour tous, puis
+        est effacé après 30 jours.
+      </li>
+      <li>Copie d'un texte signalé : 30 jours après la décision.</li>
+      <li>
         Le reste : jusqu'à la suppression du compte. En déliant une plateforme, tu choisis de garder
         ou d'effacer ce qui en vient ; l'autorisation est supprimée dans les deux cas.
       </li>
@@ -59,9 +80,9 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
     <h2>Tes droits</h2>
     <p>
       Les réglages permettent de télécharger tes données, de les corriger et de supprimer ton compte
-      Calltoarms. Le compte LazyCorps, commun à d'autres applications, n'est pas supprimé avec lui.
-      Pour toute question : contact@lazycorps.com. Tu peux aussi saisir l'autorité de protection des
-      données de ton pays, au Luxembourg la CNPD.
+      Calltoarms, ce qui efface aussi tes messages. Le compte LazyCorps, commun à d'autres
+      applications, n'est pas supprimé avec lui. Pour toute question : contact@lazycorps.com. Tu
+      peux aussi saisir l'autorité de protection des données de ton pays, au Luxembourg la CNPD.
     </p>
     <h2>Cookies</h2>
     <p>

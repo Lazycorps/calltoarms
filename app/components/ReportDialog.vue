@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { PlayerCard } from "#shared/types/api";
-import { REPORT_REASONS } from "#shared/utils/validation";
-const props = defineProps<{ player: PlayerCard }>();
+import { REPORT_REASONS, type ReportSubject } from "#shared/utils/validation";
+/** `name` : le joueur, l'auteur du message ou la communauté */
+const props = defineProps<{ subject: ReportSubject; name: string }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const { busy, run } = useAction();
@@ -13,7 +13,7 @@ async function submit() {
     () =>
       $fetch("/api/reports", {
         method: "POST",
-        body: { targetUserId: props.player.id, reason: reason.value, details: details.value },
+        body: { subject: props.subject, reason: reason.value, details: details.value },
       }),
     t("report.sent"),
   );
@@ -22,9 +22,12 @@ async function submit() {
 </script>
 
 <template>
-  <UModal :title="$t('report.title', { name: player.displayName })">
+  <UModal
+    :title="$t(subject.kind === 'message' ? 'report.titleMessage' : 'report.title', { name })"
+  >
     <template #body>
       <form id="report-form" class="grid gap-4" @submit.prevent="submit">
+        <p v-if="subject.kind !== 'user'" class="text-muted">{{ $t("report.copy") }}</p>
         <UFormField :label="$t('report.reason')">
           <USelect v-model="reason" :items="reasons" class="w-full" />
         </UFormField>

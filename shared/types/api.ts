@@ -433,3 +433,21 @@ export interface ChannelUnread {
   unread: number;
   mentions: number;
 }
+
+/** Signalement, pour l'administration */
+export interface ReportDTO {
+  id: string;
+  kind: "user" | "message" | "community";
+  reason: string;
+  details: string | null;
+  /** Copie du texte signalé */
+  excerpt: string | null;
+  status: "open" | "resolved" | "dismissed";
+  createdAt: string;
+  /** Joueur visé, ou auteur du message */
+  target: (PlayerCard & { suspended: boolean }) | null;
+  /** Message encore en ligne */
+  messageId: number | null;
+  community: { id: string; name: string; suspended: boolean } | null;
+  reporter: PlayerCard | null;
+}

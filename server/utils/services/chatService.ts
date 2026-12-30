@@ -201,7 +201,7 @@ export async function listMessages(
 }
 
 /** Message lisible par le joueur, avec son salon ; 404 sinon */
-async function findMessage(userId: string, messageId: number) {
+export async function findMessage(userId: string, messageId: number) {
   const [row] = await db
     .select({ message })
     .from(message)
@@ -329,6 +329,16 @@ export async function deleteMessage(userId: string, messageId: number): Promise<
   // L'auteur et le modérateur n'ont pas forcément le même public
   await refreshMessage(row.authorId, target.communityId, row, true);
   if (userId !== row.authorId) await refreshMessage(userId, target.communityId, row, true);
+}
+
+/** Pour la modération, qui a déjà vérifié son droit */
+export async function removeMessage(messageId: number, communityId: string): Promise<void> {
+  const [row] = await db
+    .update(message)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(message.id, messageId), isNull(message.deletedAt)))
+    .returning();
+  if (row) await refreshMessage(row.authorId, communityId, row, true);
 }
 
 export async function react(
