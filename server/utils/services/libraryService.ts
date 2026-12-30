@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import {
   type AchievementHighlight,
   type CompareDTO,
@@ -10,12 +10,13 @@ import {
   type Platform,
   hasAllAchievements,
 } from "../../../shared/types/api";
-import { finishedGame, game, userGame } from "../../database/schema";
+import { dayIn } from "../../../shared/utils/time";
+import { finishedGame, game, platformAccount, playtimeDay, userGame } from "../../database/schema";
 import { db } from "../drizzle";
 import { fail } from "../errors";
 import { getHighlights, getLastUnlocks, getProgressByGame } from "./achievementService";
 import { forgetFinished, getGame } from "./gameService";
-import { getPlayDays } from "./journalService";
+import { type Owner, getPlayDays } from "./journalService";
 import {
   announceLibrary,
   findLibraryOwner,
@@ -108,32 +109,72 @@ export async function getLibrarySummary(userId: string): Promise<LibrarySummary>
   };
 }
 
+/**
+ * Temps joué en deux semaines. Steam donne ce chiffre ; ailleurs, il vient de l'historique, qui ne
+ * commence qu'à la liaison du compte : `recentSince` le dit, plutôt que d'annoncer un faux total.
+ */
+async function getRecentPlaytime(
+  owner: Owner,
+): Promise<Pick<LibraryHubDTO, "recentMinutes" | "recentSince">> {
+  const since = new Date(Date.now() - 14 * 86_400_000);
+  const [reported, recorded, accounts] = await Promise.all([
+    // Un jeu délaissé ne compte plus, même si sa dernière copie date d'un compte délié depuis
+    db
+      .select()
+      .from(userGame)
+      .where(and(eq(userGame.userId, owner.id), gt(userGame.lastPlayedAt, since))),
+    db
+      .select({
+        gameId: playtimeDay.gameId,
+        platform: playtimeDay.platform,
+        minutes: sql<number>`sum(${playtimeDay.minutes})::int`,
+      })
+      .from(playtimeDay)
+      .where(
+        and(eq(playtimeDay.userId, owner.id), gt(playtimeDay.day, dayIn(since, owner.timezone))),
+      )
+      .groupBy(playtimeDay.gameId, playtimeDay.platform),
+    db.select().from(platformAccount).where(eq(platformAccount.userId, owner.id)),
+  ]);
+  const minutes = new Map(recorded.map((row) => [`${row.platform}:${row.gameId}`, row.minutes]));
+  for (const row of reported) {
+    const key = `${row.platform}:${row.gameId}`;
+    minutes.set(key, Math.max(minutes.get(key) ?? 0, row.recentMinutes));
+  }
+  const starts = accounts
+    .filter(
+      (account) =>
+        account.platform !== "steam" &&
+        account.createdAt > since &&
+        reported.some((row) => row.platform === account.platform && !row.recentMinutes),
+    )
+    .map((account) => dayIn(account.createdAt, owner.timezone));
+  return {
+    recentMinutes: [...minutes.values()].reduce((sum, value) => sum + value, 0),
+    recentSince: starts.sort().at(-1) ?? null,
+  };
+}
+
 /** Espace dédié à la bibliothèque d'un joueur, pour lui-même ou un ami */
 export async function getLibraryHub(viewerId: string, username: string): Promise<LibraryHubDTO> {
   const player = await findLibraryOwner(viewerId, { username });
   const isSelf = player.id === viewerId;
   const library = await getLibrary(player.id);
-  const [stats, days, presence] = await Promise.all([
+  const [stats, days, recent, presence] = await Promise.all([
     getLibraryStats(player.id, isSelf, library),
     getPlayDays(player, 30),
+    getRecentPlaytime(player),
     isSelf
       ? getOwnPresence(player.id)
       : getFriendsPresence(viewerId).then((all) => all.get(player.id) ?? null),
   ]);
-  // Steam donne ce chiffre ; ailleurs, il vient de l'historique. Un jeu délaissé ne compte plus,
-  // même si sa dernière copie date d'un compte délié depuis.
-  const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
-  const reported = library
-    .filter((entry) => (entry.lastPlayedAt ?? "") > since)
-    .reduce((sum, entry) => sum + entry.recentMinutes, 0);
-  const recorded = days.slice(-14).reduce((sum, day) => sum + day.minutes, 0);
   return {
     player: toPlayerCard(player),
     isSelf,
     presence,
     library,
     stats,
-    recentMinutes: Math.max(reported, recorded),
+    ...recent,
     days,
   };
 }

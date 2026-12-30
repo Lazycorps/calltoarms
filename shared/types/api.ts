@@ -251,6 +251,8 @@ export interface LibraryHubDTO {
   stats: LibraryStats;
   /** Temps joué sur les deux dernières semaines */
   recentMinutes: number;
+  /** Premier jour mesuré, si une plateforme jouée récemment est reliée depuis moins longtemps */
+  recentSince: string | null;
   days: PlayDay[];
 }
 

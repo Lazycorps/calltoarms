@@ -16,7 +16,8 @@ pnpm dev:mock   # second terminal : http://localhost:3000
 
 La page de connexion simulée propose alice, bob, carol, dave et admin (modération).
 Dans la page Modération, n'importe quel jeton PlayStation de 20 caractères convient.
-Pour simuler un jeu lancé : `http://localhost:4010/control/playing?user=bob&appid=553850`.
+Pour simuler un jeu lancé : `http://localhost:4010/control/playing?user=bob&appid=553850`,
+ou sur Xbox `http://localhost:4010/control/xbox-playing?user=bob&title=1` (Sea of Thieves).
 
 `dev:mock` ignore `.env` : son catalogue est fictif, sans jaquettes.
 

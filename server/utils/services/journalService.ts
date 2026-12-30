@@ -18,7 +18,7 @@ const PAGE_DAYS = 6;
 /** Succès détaillés par jeu et par jour ; au-delà, seul le nombre est donné */
 const MAX_DETAILS = 6;
 
-interface Owner {
+export interface Owner {
   id: string;
   timezone: string;
 }

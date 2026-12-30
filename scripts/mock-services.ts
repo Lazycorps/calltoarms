@@ -100,6 +100,7 @@ for (const [name, twin] of [
   UNLOCKED[STEAM[name]!] = UNLOCKED[STEAM[twin]!]!;
 }
 const playing = new Map<string, number>();
+const xboxPlaying = new Map<string, string>();
 const codes = new Map<string, { user: string; nonce: string; challenge: string }>();
 const signatures = new Set<string>();
 
@@ -352,6 +353,10 @@ createServer(async (request, response) => {
       else playing.delete(id);
       return response.end("ok");
     }
+    // Pilotage : /control/xbox-playing?user=erin&title=1 (sans title : arrête de jouer)
+    case "/control/xbox-playing":
+      xboxPlaying.set(`xuid-${query.get("user")}`, query.get("title") ?? "");
+      return response.end("ok");
     // ---- IGDB
     case "/twitch/token":
       return json(response, { access_token: "mock", expires_in: 3600 });
@@ -430,6 +435,16 @@ createServer(async (request, response) => {
               }))
             : PSN_TROPHIES,
         });
+      const xuid = /^\/userpresence\.xboxlive\.com\/users\/xuid\((.+)\)$/.exec(url.pathname)?.[1];
+      if (xuid) {
+        const id = xboxPlaying.get(xuid);
+        return json(
+          response,
+          id
+            ? { devices: [{ titles: [{ id, placement: "Full", state: "Active" }] }] }
+            : { state: "Offline" },
+        );
+      }
       if (url.pathname.startsWith("/titlehub.xboxlive.com/")) {
         return json(response, {
           titles: XBOX_TITLES.map(({ minutes: _minutes, ...title }) => ({

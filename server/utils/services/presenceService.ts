@@ -1,20 +1,33 @@
-import { and, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import type { LinkedPlatform } from "../../../shared/types/api";
-import { platformAccount, playActivity, presence, user } from "../../database/schema";
+import {
+  gameExternalId,
+  platformAccount,
+  playActivity,
+  presence,
+  user,
+} from "../../database/schema";
 import { STEAM_BATCH, fetchSteamProfiles, steamConfigured } from "../../platforms/steam";
-import { PlatformBusyError, type PlatformProfile } from "../../platforms/types";
+import { PlatformAuthError, PlatformBusyError, type PlatformProfile } from "../../platforms/types";
+import { fetchXboxTitles, xboxConfigured } from "../../platforms/xbox";
 import { db } from "../drizzle";
 import { enqueue } from "../jobs";
 import { publish } from "../realtime";
 import { getGame, resolveGames } from "./gameService";
+import { getAccess, recordFailure } from "./platformService";
 import { getFriendIds } from "./visibilityService";
 
 const MINUTE = 60_000;
-/** Joueur suivi de près : lui ou un ami est sur Calltoarms */
-export const ACTIVE_INTERVAL = MINUTE;
-export const IDLE_INTERVAL = 10 * MINUTE;
+/** `active` : le joueur ou un ami est sur Calltoarms. Xbox demande un appel par joueur : plus rare. */
+const INTERVALS = {
+  steam: { active: MINUTE, idle: 10 * MINUTE },
+  xbox: { active: 2 * MINUTE, idle: 15 * MINUTE },
+};
+type LivePlatform = keyof typeof INTERVALS;
 /** Au plus 40 lots par passage : 57 600 appels par jour, sous le quota Steam */
-const MAX_ACCOUNTS_PER_RUN = 40 * STEAM_BATCH;
+const MAX_STEAM_PER_RUN = 40 * STEAM_BATCH;
+/** Au plus 72 000 appels par jour, sous le quota Xbox */
+const MAX_XBOX_PER_RUN = 50;
 
 async function announce(userId: string): Promise<void> {
   const [row] = await db
@@ -55,14 +68,14 @@ interface DueAccount {
   active: boolean;
 }
 
-/**
- * Tâche du worker, chaque minute : lit les profils Steam arrivés à échéance.
- * Avec `userId`, lit tout de suite ce joueur (compte qui vient d'être relié ou resynchronisé).
- */
-export async function pollSteamPresence(userId?: string): Promise<number> {
-  if (!steamConfigured()) return 0;
+/** Comptes arrivés à échéance, ou celui de `userId` tout de suite */
+async function findDue(
+  platform: LivePlatform,
+  limit: number,
+  userId?: string,
+): Promise<DueAccount[]> {
   const recent = sql`now() - interval '15 minutes'`;
-  const due = await db
+  return await db
     .select({
       userId: platformAccount.userId,
       externalId: platformAccount.externalId,
@@ -77,16 +90,25 @@ export async function pollSteamPresence(userId?: string): Promise<number> {
     .innerJoin(user, eq(user.id, platformAccount.userId))
     .where(
       and(
-        eq(platformAccount.platform, "steam"),
+        eq(platformAccount.platform, platform),
         userId
           ? eq(platformAccount.userId, userId)
           : lte(platformAccount.nextPresenceAt, new Date()),
-        ne(platformAccount.syncStatus, "unlinked"),
+        notInArray(platformAccount.syncStatus, ["unlinked", "reconnect"]),
         isNull(user.suspendedAt),
       ),
     )
     .orderBy(platformAccount.nextPresenceAt)
-    .limit(MAX_ACCOUNTS_PER_RUN);
+    .limit(limit);
+}
+
+/**
+ * Tâche du worker, chaque minute : lit les profils Steam arrivés à échéance.
+ * Avec `userId`, lit tout de suite ce joueur (compte qui vient d'être relié ou resynchronisé).
+ */
+export async function pollSteamPresence(userId?: string): Promise<number> {
+  if (!steamConfigured()) return 0;
+  const due = await findDue("steam", MAX_STEAM_PER_RUN, userId);
 
   for (let i = 0; i < due.length; i += STEAM_BATCH) {
     const batch = due.slice(i, i + STEAM_BATCH);
@@ -101,59 +123,109 @@ export async function pollSteamPresence(userId?: string): Promise<number> {
   return due.length;
 }
 
+/** Titres Xbox inconnus déjà recherchés, pour ne relire la bibliothèque qu'une fois par titre */
+const searched = new Set<string>();
+
+/** Même tâche pour Xbox : un appel par joueur, avec sa propre autorisation */
+export async function pollXboxPresence(userId?: string): Promise<number> {
+  if (!xboxConfigured()) return 0;
+  const due = await findDue("xbox", MAX_XBOX_PER_RUN, userId);
+  let read = 0;
+  for (const account of due) {
+    try {
+      const access = await getAccess(account.userId, "xbox");
+      if (!access) continue;
+      await applyXbox(account, await fetchXboxTitles(access));
+      read++;
+    } catch (error) {
+      if (error instanceof PlatformBusyError) return read;
+      if (error instanceof PlatformAuthError) {
+        await recordFailure(account.userId, "xbox", error);
+        continue;
+      }
+      console.error("[xbox] présence", (error as Error).message);
+      // Un compte illisible attend son tour, sans bloquer les suivants
+      await schedule(account, "xbox");
+    }
+  }
+  return read;
+}
+
+async function applyXbox(account: DueAccount, titles: string[]): Promise<void> {
+  // La bibliothèque ne retient que les vrais jeux Xbox : ni applications, ni jeux déjà vus sur Steam
+  const known = titles.length
+    ? await db
+        .select({ externalId: gameExternalId.externalId, gameId: gameExternalId.gameId })
+        .from(gameExternalId)
+        .where(and(eq(gameExternalId.platform, "xbox"), inArray(gameExternalId.externalId, titles)))
+    : [];
+  await applyGame(account, "xbox", known[0]?.gameId ?? null);
+  if (known.length || !titles.length) return;
+  // Peut-être un jeu lancé pour la première fois : la bibliothèque le dira
+  const keys = titles.map((title) => `${account.userId}:${title}`);
+  if (keys.every((key) => searched.has(key))) return;
+  if (searched.size > 10_000) searched.clear();
+  for (const key of keys) searched.add(key);
+  await enqueue("platform-sync", { userId: account.userId, platform: "xbox" });
+}
+
 async function applyProfiles(accounts: DueAccount[], profiles: PlatformProfile[]): Promise<void> {
   const byId = new Map(profiles.map((profile) => [profile.externalId, profile]));
   const playing = profiles.flatMap((profile) => (profile.playing ? [profile.playing] : []));
   const games = await resolveGames("steam", playing);
-  const current = await db
-    .select()
-    .from(presence)
-    .where(
-      and(
-        inArray(
-          presence.userId,
-          accounts.map((account) => account.userId),
-        ),
-        eq(presence.source, "steam"),
-      ),
-    );
-  const before = new Map(current.map((row) => [row.userId, row]));
-
   for (const account of accounts) {
-    const now = Date.now();
-    const interval = account.active ? ACTIVE_INTERVAL : IDLE_INTERVAL;
-    const previous = before.get(account.userId);
-    const wasPlaying = previous && previous.expiresAt.getTime() > now ? previous.gameId : null;
     const profile = byId.get(account.externalId);
     const gameId = profile?.playing ? games.get(profile.playing.externalId)! : null;
-    // Survit à deux lectures manquées, puis disparaît seul si le worker s'arrête
-    const expiresAt = new Date(now + interval * 2 + 3 * MINUTE);
-
-    if (gameId && gameId === wasPlaying) {
-      await db
-        .update(presence)
-        .set({ expiresAt })
-        .where(and(eq(presence.userId, account.userId), eq(presence.source, "steam")));
-    } else if (gameId || previous) {
-      await switchGame(account.userId, "steam", gameId, expiresAt);
-    }
-    await db
-      .update(platformAccount)
-      .set({
-        // Léger recul : la tâche passe chaque minute, l'échéance doit être atteinte
-        nextPresenceAt: new Date(now + interval - 5_000),
-        ...(profile
-          ? {
-              displayName: profile.displayName,
-              avatarUrl: profile.avatarUrl,
-              profileUrl: profile.profileUrl,
-            }
-          : {}),
-      })
-      .where(
-        and(eq(platformAccount.userId, account.userId), eq(platformAccount.platform, "steam")),
-      );
+    await applyGame(
+      account,
+      "steam",
+      gameId,
+      profile && {
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        profileUrl: profile.profileUrl,
+      },
+    );
   }
+}
+
+/** Enregistre le jeu en cours d'un compte, puis planifie sa prochaine lecture */
+async function applyGame(
+  account: DueAccount,
+  platform: LivePlatform,
+  gameId: number | null,
+  profile?: Pick<PlatformProfile, "displayName" | "avatarUrl" | "profileUrl">,
+): Promise<void> {
+  const mine = and(eq(presence.userId, account.userId), eq(presence.source, platform));
+  const [previous] = await db.select().from(presence).where(mine);
+  const now = Date.now();
+  const wasPlaying = previous && previous.expiresAt.getTime() > now ? previous.gameId : null;
+  // Survit à deux lectures manquées, puis disparaît seul si le worker s'arrête
+  const expiresAt = new Date(now + intervalOf(account, platform) * 2 + 3 * MINUTE);
+  if (gameId && gameId === wasPlaying) {
+    await db.update(presence).set({ expiresAt }).where(mine);
+  } else if (gameId || previous) {
+    await switchGame(account.userId, platform, gameId, expiresAt);
+  }
+  await schedule(account, platform, profile);
+}
+
+const intervalOf = (account: DueAccount, platform: LivePlatform) =>
+  INTERVALS[platform][account.active ? "active" : "idle"];
+
+async function schedule(
+  account: DueAccount,
+  platform: LivePlatform,
+  profile?: Pick<PlatformProfile, "displayName" | "avatarUrl" | "profileUrl">,
+): Promise<void> {
+  await db
+    .update(platformAccount)
+    .set({
+      // Léger recul : la tâche passe chaque minute, l'échéance doit être atteinte
+      nextPresenceAt: new Date(Date.now() + intervalOf(account, platform) - 5_000),
+      ...profile,
+    })
+    .where(and(eq(platformAccount.userId, account.userId), eq(platformAccount.platform, platform)));
 }
 
 async function switchGame(

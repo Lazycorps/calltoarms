@@ -3,6 +3,8 @@ services:
   db:
     image: postgres:17-alpine
     container_name: calltoarms-db
+    # Redémarre avec Docker, sauf si on l'a arrêtée soi-même
+    restart: unless-stopped
     environment:
       POSTGRES_USER: calltoarms
       POSTGRES_PASSWORD: calltoarms

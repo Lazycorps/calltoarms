@@ -4,6 +4,7 @@ import { secretsConfigured } from "../utils/secretBox";
 import {
   PlatformAuthError,
   PlatformBusyError,
+  type PlatformAccess,
   type PlatformConnector,
   type PlatformGame,
 } from "./types";
@@ -15,6 +16,11 @@ import {
 const DAILY_CALLS = 100_000;
 const SCOPE = "XboxLive.signin XboxLive.offline_access";
 const LANGUAGE = "fr-FR";
+/** Versions des services autres que 2 ; les succès ne donnent leur rareté qu'en version 4 */
+const VERSIONS: Record<string, string> = {
+  "achievements.xboxlive.com": "4",
+  "userpresence.xboxlive.com": "3",
+};
 
 /** XBOX_MOCK_URL redirige tous les services vers le serveur simulé */
 const service = (host: string) =>
@@ -152,8 +158,7 @@ async function api<T>(host: string, path: string, authorization: string, body?: 
     method: body ? "POST" : "GET",
     headers: {
       Authorization: authorization,
-      // Les succès ne donnent leur rareté qu'en version 4
-      "x-xbl-contract-version": host.startsWith("achievements") ? "4" : "2",
+      "x-xbl-contract-version": VERSIONS[host] ?? "2",
       "Accept-Language": LANGUAGE,
       "Content-Type": "application/json",
     },
@@ -162,6 +167,21 @@ async function api<T>(host: string, path: string, authorization: string, body?: 
   if (response.status === 401) throw new PlatformAuthError("401");
   if (!response.ok) throw new Error(`Xbox ${host} : ${response.status}`);
   return (await response.json()) as T;
+}
+
+/** Titres au premier plan, console ou PC. Peut contenir l'accueil, une application ou un jeu Steam. */
+export async function fetchXboxTitles(access: PlatformAccess): Promise<string[]> {
+  const { devices } = await api<{
+    devices?: { titles?: { id: string; state?: string; placement?: string }[] }[];
+  }>(
+    "userpresence.xboxlive.com",
+    `/users/xuid(${access.externalId})?level=all`,
+    access.authorization ?? "",
+  );
+  return (devices ?? [])
+    .flatMap((device) => device.titles ?? [])
+    .filter((title) => title.state === "Active" && title.placement !== "Background")
+    .map((title) => String(title.id));
 }
 
 /** Fin de la connexion : jetons à chiffrer et profil Xbox */

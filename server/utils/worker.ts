@@ -5,7 +5,7 @@ import { expireCalls } from "./services/callService";
 import { computeTrends, rematchGames } from "./services/gameService";
 import { deliverPush } from "./services/notificationService";
 import { schedulePlatformSyncs, syncLibrary } from "./services/platformService";
-import { pollSteamPresence } from "./services/presenceService";
+import { pollSteamPresence, pollXboxPresence } from "./services/presenceService";
 import { warnPsnExpiry } from "./services/psnAccountService";
 import { sendReminders } from "./services/sessionService";
 import { purgeOldData } from "./services/userService";
@@ -15,6 +15,7 @@ const SCHEDULED: { name: string; cron: string; run: () => Promise<unknown> }[] =
   { name: "every-minute-calls", cron: "* * * * *", run: expireCalls },
   { name: "every-minute-reminders", cron: "* * * * *", run: sendReminders },
   { name: "every-minute-presence", cron: "* * * * *", run: () => pollSteamPresence() },
+  { name: "every-minute-xbox-presence", cron: "* * * * *", run: () => pollXboxPresence() },
   { name: "daily-trends", cron: "10 4 * * *", run: computeTrends },
   { name: "daily-rematch", cron: "30 4 * * *", run: rematchGames },
   { name: "daily-platform-sync", cron: "0 5 * * *", run: schedulePlatformSyncs },
@@ -33,6 +34,8 @@ export async function startWorker(boss: PgBoss): Promise<void> {
       for (const { data } of jobs) {
         if (data.platform === "steam") await pollSteamPresence(data.userId);
         await syncLibrary(data.userId, data.platform);
+        // Après la bibliothèque, qui dit quels titres sont des jeux
+        if (data.platform === "xbox") await pollXboxPresence(data.userId);
       }
     },
   );

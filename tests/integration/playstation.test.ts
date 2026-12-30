@@ -13,7 +13,7 @@ import type { PsnCredentials } from "../../server/platforms/playstation";
 import { db, sqlClient } from "../../server/utils/drizzle";
 import { seal, unseal } from "../../server/utils/secretBox";
 import { syncAchievements } from "../../server/utils/services/achievementService";
-import { getLibrary } from "../../server/utils/services/libraryService";
+import { getLibrary, getLibraryHub } from "../../server/utils/services/libraryService";
 import * as platforms from "../../server/utils/services/platformService";
 import * as psn from "../../server/utils/services/psnAccountService";
 import * as links from "../../server/utils/services/psnLinkService";
@@ -24,6 +24,9 @@ let about = "";
 /** Même texte, lu par pseudo à l'autre adresse de Sony */
 let aboutByName: string | undefined;
 let hidden = false;
+/** Dates de première et dernière partie du jeu */
+let firstPlayed = "2026-01-01T20:00:00Z";
+let lastPlayed = "2026-12-01T20:00:00Z";
 /** Statut de renouvellement du jeton dédié */
 let tokenStatus = 200;
 let apiStatus = 200;
@@ -64,7 +67,8 @@ const fetchMock = vi.fn(async (input: string) => {
           name: "Astro Bot",
           category: "ps5_native_game",
           playDuration: "PT2H",
-          lastPlayedDateTime: "2026-12-01T20:00:00Z",
+          firstPlayedDateTime: firstPlayed,
+          lastPlayedDateTime: lastPlayed,
         },
       ],
     });
@@ -177,6 +181,26 @@ it("console apprise à la synchronisation : la fiche provisoire rejoint la vraie
   expect(await db.select().from(game)).toMatchObject([{ igdbId: 9 }]);
   expect(await db.select().from(gameExternalId)).toMatchObject([{ devices: ["PS5"] }]);
   expect(await getLibrary(alice)).toMatchObject([{ name: "Astro Bot", playtimeMinutes: 120 }]);
+});
+
+it("deux dernières semaines : dit depuis quand le temps est mesuré, sans inventer", async () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const read = async () => {
+    await platforms.syncLibrary(alice, "playstation");
+    const { recentMinutes, recentSince } = await getLibraryHub(alice, "alice");
+    return { recentMinutes, measured: recentSince === null };
+  };
+  await link();
+  firstPlayed = daysAgo(40);
+  lastPlayed = daysAgo(1);
+  expect(await read()).toEqual({ recentMinutes: 0, measured: false });
+  // Commencé cette semaine : tout le temps de jeu est récent
+  firstPlayed = daysAgo(3);
+  expect(await read()).toEqual({ recentMinutes: 120, measured: true });
+  // Compte relié depuis un mois : zéro veut dire zéro
+  firstPlayed = daysAgo(40);
+  await db.update(platformAccount).set({ createdAt: new Date(daysAgo(30)) });
+  expect(await read()).toEqual({ recentMinutes: 0, measured: true });
 });
 
 it("ne renvoie jamais le jeton et le chiffre en base", async () => {

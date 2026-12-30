@@ -224,6 +224,7 @@ interface PlayedTitle {
   imageUrl?: string;
   category?: string;
   concept?: { id?: number };
+  firstPlayedDateTime?: string;
   lastPlayedDateTime?: string;
   playDuration?: string;
 }
@@ -258,6 +259,8 @@ async function pages<K extends string, T>(path: string, key: K, size: number, to
 }
 
 const date = (value: string | undefined) => (value ? new Date(value) : null);
+const isRecent = (value: string | undefined) =>
+  value !== undefined && Date.parse(value) > Date.now() - 14 * 86_400_000;
 const isPs5 = (title: PlayedTitle) => title.category?.startsWith("ps5") ?? false;
 /** Les listes de trophées portent parfois « Trophées » en plus du nom du jeu */
 const trophyKey = (name: string) =>
@@ -345,7 +348,8 @@ export const playstation: PlatformConnector = {
           coverUrl: title.imageUrl,
           devices: [isPs5(title) ? "PS5" : "PS4"],
           playtimeMinutes: isoMinutes(title.playDuration),
-          recentMinutes: 0,
+          // PSN ne donne qu'un total : il n'est récent à coup sûr que si le jeu l'est aussi
+          recentMinutes: isRecent(title.firstPlayedDateTime) ? isoMinutes(title.playDuration) : 0,
           lastPlayedAt: date(title.lastPlayedDateTime),
           achievements: Boolean(trophy),
           ...(trophy ? { achievementSet: achievementSet(trophy) } : {}),

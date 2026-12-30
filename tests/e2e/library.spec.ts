@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { APP } from "../../playwright.config";
+import { APP, MOCK } from "../../playwright.config";
 import { join } from "./helpers";
 
 test("bibliothèque : Steam, Xbox, ajout manuel, comparaison, déliaison", async ({ browser }) => {
@@ -33,6 +33,14 @@ test("bibliothèque : Steam, Xbox, ajout manuel, comparaison, déliaison", async
     await expect(erin.getByText(/2 jeux, mis à jour .* 1 succès/)).toBeVisible({
       timeout: 20_000,
     });
+  });
+
+  await test.step("Frank voit Erin jouer sur Xbox", async () => {
+    await erin.request.get(`${MOCK}/control/xbox-playing?user=erin&title=1`);
+    await erin.request.post("/api/platforms/accounts/xbox/sync", { headers });
+    await frank.goto("/home");
+    await expect(frank.getByText("Sea of Thieves").first()).toBeVisible({ timeout: 20_000 });
+    await erin.request.get(`${MOCK}/control/xbox-playing?user=erin`);
   });
 
   await test.step("ajout manuel d'un jeu Nintendo", async () => {

@@ -334,7 +334,7 @@
     "delete": "Supprimer mon compte Calltoarms",
     "deleteText": "Ton profil, tes amis, appels et sessions sont effacés définitivement. Ton compte LazyCorps reste actif pour tes autres applications.",
     "deleteConfirm": "Recopie ton pseudo ({name}) pour confirmer.",
-    "xboxIntro": "Xbox donne tes jeux joués, ton temps de jeu et tes succès. Calltoarms les enregistre avec ton gamertag et une autorisation chiffrée pour les mettre à jour.",
+    "xboxIntro": "Xbox donne le jeu que tu lances, tes jeux joués, ton temps de jeu et tes succès. Calltoarms les enregistre avec ton gamertag et une autorisation chiffrée pour les mettre à jour.",
     "xboxPublic": "Tu te connectes chez Microsoft : ton mot de passe ne passe jamais par Calltoarms.",
     "reconnect": "Reconnecter {name}",
     "unlinkTitle": "Délier {name}",
@@ -514,6 +514,8 @@
     "rarest": "Succès les plus rares",
     "platform": "{n} jeux, {h} h",
     "twoWeeks": "Ces deux semaines",
+    "measuredSince": "Mesuré depuis {date}",
+    "onDay": "le {date}",
     "finished": "Terminés"
   },
   "compare": {

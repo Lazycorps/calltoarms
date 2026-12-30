@@ -130,7 +130,11 @@ useLiveRefresh(["library", "presence"], reload, () => hub.value?.player.id ?? ""
         {{ $t(hub.isSelf ? "games.libraryEmpty" : "player.libraryEmpty") }}
       </p>
       <template v-else>
-        <LibraryFigures :totals="hub.stats" :recent-minutes="hub.recentMinutes" />
+        <LibraryFigures
+          :totals="hub.stats"
+          :recent-minutes="hub.recentMinutes"
+          :recent-since="hub.recentSince"
+        />
         <UTabs v-model="tab" :items="tabs" :content="false" variant="link" />
 
         <div v-if="tab === 'overview'" class="grid gap-12">

@@ -1,15 +1,19 @@
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { achievement, platformAccount } from "../../server/database/schema";
+import { achievement, platformAccount, playActivity } from "../../server/database/schema";
 import type { XboxCredentials } from "../../server/platforms/xbox";
 import { db, sqlClient } from "../../server/utils/drizzle";
 import { seal, unseal } from "../../server/utils/secretBox";
 import { syncAchievements } from "../../server/utils/services/achievementService";
 import { getLibrary } from "../../server/utils/services/libraryService";
 import * as platforms from "../../server/utils/services/platformService";
+import { pollXboxPresence } from "../../server/utils/services/presenceService";
+import { getOwnPresence } from "../../server/utils/services/visibilityService";
 import { createUser, prepareDatabase } from "./setup";
 
 let refused = false;
+/** Titres ouverts en ce moment, et leur emplacement à l'écran */
+let active: [id: string, placement: string][] = [];
 let renewals = 0;
 const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
   const { hostname } = new URL(input);
@@ -26,6 +30,11 @@ const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
     });
   }
   expect(new Headers(init?.headers).get("authorization")).toBe("XBL3.0 x=h;t");
+  if (hostname.startsWith("userpresence")) {
+    expect(new Headers(init?.headers).get("x-xbl-contract-version")).toBe("3");
+    const titles = active.map(([id, placement]) => ({ id, placement, state: "Active" }));
+    return Response.json(titles.length ? { devices: [{ titles }] } : { state: "Offline" });
+  }
   if (hostname.startsWith("titlehub")) {
     const titleHistory = { lastTimePlayed: "2026-12-01T20:00:00Z" };
     return Response.json({
@@ -72,6 +81,7 @@ beforeEach(async () => {
   vi.stubEnv("MICROSOFT_CLIENT_ID", "x");
   vi.stubEnv("MICROSOFT_CLIENT_SECRET", "x");
   refused = false;
+  active = [];
   renewals = 0;
   alice = await createUser("alice");
   const profile = { externalId: "42", displayName: "Max", avatarUrl: null, profileUrl: null };
@@ -115,6 +125,35 @@ it("autorisation révoquée : demande de reconnexion, données intactes", async 
   fetchMock.mockClear();
   await platforms.syncLibrary(alice, "xbox");
   expect(fetchMock).not.toHaveBeenCalled();
+});
+it("montre le vrai jeu Xbox en cours, ni l'accueil ni un jeu PC d'un autre magasin", async () => {
+  await platforms.syncLibrary(alice, "xbox");
+  const poll = async () => {
+    await pollXboxPresence(alice);
+    return (await getOwnPresence(alice))?.game?.name ?? null;
+  };
+  expect(await poll()).toBeNull();
+  // 3 : jeu Win32, déjà suivi par Steam ; 750323071 : accueil de la console
+  active = [
+    ["750323071", "Full"],
+    ["3", "Full"],
+  ];
+  expect(await poll()).toBeNull();
+  active = [
+    ["2", "Background"],
+    ["750323071", "Snapped"],
+    ["1", "Full"],
+  ];
+  expect(await poll()).toBe("Halo");
+  // Pas encore l'heure : aucun appel
+  fetchMock.mockClear();
+  expect(await pollXboxPresence()).toBe(0);
+  expect(fetchMock).not.toHaveBeenCalled();
+  active = [];
+  expect(await poll()).toBeNull();
+  expect(await db.select().from(playActivity)).toMatchObject([
+    { source: "xbox", endedAt: expect.any(Date) },
+  ]);
 });
 it("délier supprime l'autorisation, même en gardant les données", async () => {
   await platforms.unlinkPlatform(alice, "xbox", true);

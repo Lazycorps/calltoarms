@@ -20,9 +20,9 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
       <li>
         Si tu relies Steam, PlayStation ou Xbox : identifiant, pseudo et avatar de ce compte, jeux,
         temps de jeu total et par jour, dernière partie et succès, mis à jour régulièrement. Pour
-        Steam, aussi le jeu en cours. Pour Xbox, une autorisation fournie par Microsoft, chiffrée ;
-        ton mot de passe ne passe jamais par Calltoarms. Pour PlayStation, seulement ton pseudo : un
-        compte de Calltoarms lit ce que ton profil PSN montre à tout le monde.
+        Steam et Xbox, aussi le jeu en cours. Pour Xbox, une autorisation fournie par Microsoft,
+        chiffrée ; ton mot de passe ne passe jamais par Calltoarms. Pour PlayStation, seulement ton
+        pseudo : un compte de Calltoarms lit ce que ton profil PSN montre à tout le monde.
       </li>
       <li>Les jeux que tu ajoutes à la main ou marques comme terminés.</li>
       <li>Si tu actives les notifications : l'adresse technique fournie par ton navigateur.</li>
