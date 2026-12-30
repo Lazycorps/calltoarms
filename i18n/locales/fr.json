@@ -294,7 +294,8 @@
     "psn_expiring": "Le jeton PlayStation doit être renouvelé",
     "community_invite": "{actor} t'invite dans la communauté « {title} »",
     "call_received_group": "{actor} appelle « {community} » sur {game}",
-    "session_invite_group": "{actor} propose la session « {title} » à « {community} »"
+    "session_invite_group": "{actor} propose la session « {title} » à « {community} »",
+    "community_mention": "{actor} t'a répondu ou cité dans « {community} »"
   },
   "settings": {
     "title": "Réglages",
@@ -335,7 +336,8 @@
       "session_confirmed": "Dates confirmées",
       "session_cancelled": "Sessions annulées",
       "session_reminder": "Rappels de session",
-      "community_invite": "Invitation dans une communauté"
+      "community_invite": "Invitation dans une communauté",
+      "community_mention": "Mentions dans une communauté"
     },
     "quiet": "Heures calmes",
     "quietHelp": "Aucune notification push pendant cette plage.",
@@ -475,7 +477,11 @@
     "community_name_taken": "Ce nom n'est pas disponible. Essaie-en un autre.",
     "community_owner_leaves": "Cède d'abord la communauté à un membre, ou supprime-la.",
     "too_many_communities": "Tu gères déjà 5 communautés.",
-    "community_call_open": "Tu as déjà un appel de groupe en cours. Termine-le d'abord."
+    "community_call_open": "Tu as déjà un appel de groupe en cours. Termine-le d'abord.",
+    "channel_not_found": "Ce salon est introuvable.",
+    "message_not_found": "Ce message n'est plus disponible.",
+    "too_many_channels": "Une communauté a 20 salons au maximum.",
+    "last_channel": "Garde au moins un salon."
   },
   "library": {
     "add": "Ajouter un jeu",
@@ -648,7 +654,48 @@
     "sessions": "Sessions à venir",
     "noSessions": "Rien de prévu.",
     "activeCalls": "{n} appel en cours | {n} appel en cours | {n} appels en cours",
-    "notify": "Me prévenir des appels et des sessions",
-    "notifyHelp": "Une session que tu as acceptée te prévient toujours."
+    "notify": "Me prévenir",
+    "notifyHelp": "Une session que tu as acceptée te prévient toujours.",
+    "play": "Jouer",
+    "settings": "Réglages",
+    "notifyLevel": {
+      "all": "De tout, messages compris",
+      "calls": "Des appels, des sessions et des mentions",
+      "none": "De rien"
+    }
+  },
+  "chat": {
+    "firstChannel": "général",
+    "title": "Discussion",
+    "channels": "Salons",
+    "newChannel": "Nouveau salon",
+    "channelName": "Nom du salon",
+    "rename": "Renommer",
+    "deleteChannel": "Supprimer le salon",
+    "deleteChannelConfirm": "Supprimer « {name} » et tous ses messages ? C'est définitif.",
+    "manage": "Gérer le salon {name}",
+    "empty": "Aucun message. Lance la discussion.",
+    "older": "Messages plus anciens",
+    "newMessages": "Nouveaux messages",
+    "toBottom": "Aller aux derniers messages",
+    "placeholder": "Écrire dans « {name} »",
+    "send": "Envoyer",
+    "sending": "Envoi",
+    "failed": "Non envoyé",
+    "replyTo": "Réponse à {name}",
+    "replyGone": "Message indisponible",
+    "editing": "Modification du message",
+    "cancel": "Annuler",
+    "reply": "Répondre",
+    "react": "Réagir",
+    "reactWith": "Réagir avec {emoji}",
+    "edit": "Modifier",
+    "remove": "Supprimer",
+    "removeConfirm": "Supprimer ce message pour tout le monde ?",
+    "edited": "modifié",
+    "actions": "Actions sur le message",
+    "suggestions": "Joueurs à citer",
+    "unread": "{n} message non lu | {n} message non lu | {n} messages non lus",
+    "tooLong": "{n} caractères en trop"
   }
 }

@@ -16,6 +16,7 @@ export type NotificationType =
   | "session_cancelled"
   | "session_reminder"
   | "community_invite"
+  | "community_mention"
   | "psn_expiring";
 
 /** Notifications réglables par le joueur ; `psn_expiring` ne concerne que les administrateurs */
@@ -30,6 +31,7 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   "session_cancelled",
   "session_reminder",
   "community_invite",
+  "community_mention",
 ];
 
 export interface NotificationData {
@@ -45,12 +47,30 @@ export interface NotificationData {
   communityToken?: string;
   /** Nom de la communauté, pour un appel ou une session de groupe */
   community?: string;
+  communitySlug?: string;
+  channelId?: string;
 }
 
 /** Signal envoyé au client, qui recharge la partie concernée */
 export interface LiveEvent {
-  type: "presence" | "call" | "session" | "friends" | "notification" | "library" | "community";
+  type:
+    | "presence"
+    | "call"
+    | "session"
+    | "friends"
+    | "notification"
+    | "library"
+    | "community"
+    | "message"
+    | "unread";
+  /** Élément concerné ; pour `message`, le salon */
   id?: string;
+  messageId?: number;
+  /** Nouveau message d'un autre joueur, et s'il cite celui qui reçoit le signal */
+  fresh?: boolean;
+  mention?: boolean;
+  /** Message supprimé : il ne compte plus parmi les non-lus */
+  removed?: boolean;
 }
 
 export interface GameCard {
@@ -369,5 +389,47 @@ export interface CommunityDTO extends CommunityCard {
     showPresence: boolean;
     notify: CommunityNotify;
     people: CommunityPerson[];
+    channels: ChannelDTO[];
   } | null;
+}
+
+export interface ChannelDTO {
+  id: string;
+  name: string;
+}
+
+export interface ReactionCount {
+  emoji: string;
+  count: number;
+  mine: boolean;
+}
+
+export interface MessageDTO {
+  id: number;
+  clientId: string;
+  author: PlayerCard;
+  content: string;
+  /** Message auquel celui-ci répond ; null aussi s'il n'est plus lisible */
+  reply: { id: number; author: string; excerpt: string } | null;
+  /** Pseudos des joueurs cités */
+  mentions: string[];
+  mentionsMe: boolean;
+  reactions: ReactionCount[];
+  createdAt: string;
+  editedAt: string | null;
+}
+
+export interface MessagePage {
+  items: MessageDTO[];
+  /** Il en reste au-delà de cette page */
+  more: boolean;
+  lastRead: number | null;
+}
+
+export interface ChannelUnread {
+  channelId: string;
+  slug: string;
+  notify: CommunityNotify;
+  unread: number;
+  mentions: number;
 }

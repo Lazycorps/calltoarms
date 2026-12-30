@@ -10,6 +10,7 @@ import type {
 } from "../../../shared/types/api";
 import { COMMUNITY_LIMITS, canModerate, canRemove } from "../../../shared/utils/community";
 import {
+  channel,
   community,
   communityBan,
   communityMember,
@@ -20,6 +21,7 @@ import {
 import { type Tx, db } from "../drizzle";
 import { fail } from "../errors";
 import { publish } from "../realtime";
+import { createFirstChannel } from "./chatService";
 import { getGame } from "./gameService";
 import { closeToMember, openToMember } from "./groupPlayService";
 import { notify } from "./notificationService";
@@ -137,6 +139,7 @@ export async function createCommunity(userId: string, input: CommunityInput): Pr
         .returning({ id: community.id });
       if (!row) continue;
       await tx.insert(communityMember).values({ communityId: row.id, userId, role: "owner" });
+      await createFirstChannel(tx, row.id);
       return slug;
     }
     throw fail(409, "community_name_taken");
@@ -459,6 +462,11 @@ export async function getCommunity(userId: string, slug: string): Promise<Commun
       showPresence: member.showPresence,
       notify: member.notify,
       people: await getCommunityMembers(userId, row.id),
+      channels: await db
+        .select({ id: channel.id, name: channel.name })
+        .from(channel)
+        .where(eq(channel.communityId, row.id))
+        .orderBy(channel.createdAt),
     },
   };
 }

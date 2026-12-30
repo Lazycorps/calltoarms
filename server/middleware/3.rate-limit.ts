@@ -26,6 +26,13 @@ const RULES: { name: string; method: string; path: RegExp; limit: number; window
     limit: 20,
     windowMs: 10 * MINUTE,
   },
+  {
+    name: "message",
+    method: "POST",
+    path: /^\/api\/channels\/[^/]+\/messages$/,
+    limit: 40,
+    windowMs: MINUTE,
+  },
   { name: "report", method: "POST", path: /^\/api\/reports$/, limit: 10, windowMs: 60 * MINUTE },
   {
     name: "psn",

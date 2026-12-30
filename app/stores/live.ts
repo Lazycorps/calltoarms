@@ -1,5 +1,6 @@
 import type {
   CallDTO,
+  ChannelUnread,
   FriendDTO,
   LiveEvent,
   NotificationDTO,
@@ -16,6 +17,9 @@ export const useLiveStore = defineStore("live", () => {
   const sessions = ref<SessionDTO[]>([]);
   const notifications = ref<NotificationDTO[]>([]);
   const unread = ref(0);
+  const chat = ref<ChannelUnread[]>([]);
+  /** Salon affiché et lu jusqu'en bas : ses nouveaux messages ne sont pas « non lus » */
+  const viewing = ref<string | null>(null);
   const ready = ref(false);
   const failed = ref(false);
   const bus = useEventBus<LiveEvent | { type: "resync" }>("live");
@@ -43,9 +47,24 @@ export const useLiveStore = defineStore("live", () => {
     unread.value = data.unread;
   }
 
+  let counted = 0;
+  const loadChat = async () => {
+    const before = counted;
+    const fresh = await $fetch<ChannelUnread[]>("/api/chat/unread");
+    // Un message compté pendant l'appel manque peut-être à la réponse : redemander
+    if (before !== counted) refreshers.unread?.();
+    chat.value = fresh;
+  };
+
   async function loadAll() {
     try {
-      await Promise.all([loadFriends(), loadCalls(), loadSessions(), loadNotifications()]);
+      await Promise.all([
+        loadFriends(),
+        loadCalls(),
+        loadSessions(),
+        loadNotifications(),
+        loadChat(),
+      ]);
       failed.value = false;
       ready.value = true;
     } catch {
@@ -66,7 +85,21 @@ export const useLiveStore = defineStore("live", () => {
     call: useDebounceFn(quietly(loadCalls), 100),
     session: useDebounceFn(quietly(loadSessions), 200),
     notification: useDebounceFn(quietly(loadNotifications), 100),
+    unread: useDebounceFn(quietly(loadChat), 200),
+    community: useDebounceFn(quietly(loadChat), 500),
   };
+
+  /** Le signal suffit à compter : aucun appel pour un salon qui n'est pas affiché */
+  function countMessage(event: LiveEvent) {
+    if (event.removed && chat.value.some((item) => item.channelId === event.id && item.unread))
+      return refreshers.unread?.();
+    if (!event.fresh || (viewing.value === event.id && !document.hidden)) return;
+    counted++;
+    const entry = chat.value.find((item) => item.channelId === event.id);
+    if (!entry) return refreshers.unread?.();
+    entry.unread++;
+    if (event.mention) entry.mentions++;
+  }
 
   function connect() {
     if (source) return;
@@ -78,6 +111,7 @@ export const useLiveStore = defineStore("live", () => {
     });
     source.addEventListener("message", (message: MessageEvent<string>) => {
       const event = JSON.parse(message.data) as LiveEvent;
+      if (event.type === "message") countMessage(event);
       refreshers[event.type]?.();
       bus.emit(event);
     });
@@ -96,7 +130,19 @@ export const useLiveStore = defineStore("live", () => {
     calls.value.filter((call) => new Date(call.expiresAt).getTime() > now.value),
   );
 
+  /** Selon le réglage de chaque communauté : tout, les mentions, ou rien */
+  const chatBadge = computed(() =>
+    chat.value.reduce(
+      (sum, item) =>
+        sum + (item.notify === "all" ? item.unread : item.notify === "calls" ? item.mentions : 0),
+      0,
+    ),
+  );
+
   return {
+    chat,
+    chatBadge,
+    viewing,
     friends,
     incoming,
     outgoing,

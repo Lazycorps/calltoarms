@@ -9,7 +9,12 @@ const links = computed(() => [
   { to: "/home", icon: "i-lucide-house", label: t("nav.home") },
   { to: "/games", icon: "i-lucide-gamepad-2", label: t("nav.games") },
   { to: "/friends", icon: "i-lucide-users", label: t("nav.friends"), badge: live.incoming.length },
-  { to: "/communities", icon: "i-lucide-messages-square", label: t("nav.communities") },
+  {
+    to: "/communities",
+    icon: "i-lucide-messages-square",
+    label: t("nav.communities"),
+    badge: live.chatBadge,
+  },
 ]);
 const sessions = computed(() => ({
   to: "/sessions",

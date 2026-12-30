@@ -20,6 +20,7 @@ import type {
 } from "../../../shared/types/api";
 import {
   block,
+  channel,
   community,
   communityBan,
   communityMember,
@@ -287,6 +288,42 @@ export async function lockCommunityAudience(tx: Tx, viewerId: string, slug: stri
     throw fail(404, "community_not_found");
   }
   return { ...row, members: members.map((member) => member.id).filter((id) => id !== viewerId) };
+}
+
+/** Salon d'une communauté dont `viewerId` est membre ; 404 sinon */
+export async function findChannel(viewerId: string, channelId: string) {
+  const [row] = await db
+    .select({
+      communityId: community.id,
+      communityName: community.name,
+      slug: community.slug,
+      role: communityMember.role,
+    })
+    .from(channel)
+    .innerJoin(community, eq(community.id, channel.communityId))
+    .innerJoin(
+      communityMember,
+      and(eq(communityMember.communityId, community.id), eq(communityMember.userId, viewerId)),
+    )
+    .where(and(eq(channel.id, channelId), isNull(community.suspendedAt)));
+  if (!row) throw fail(404, "channel_not_found");
+  return row;
+}
+
+/** Autres membres qui peuvent lire les messages de `authorId` */
+export async function getChannelAudience(authorId: string, communityId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(communityMember)
+    .innerJoin(user, eq(user.id, communityMember.userId))
+    .where(
+      and(
+        eq(communityMember.communityId, communityId),
+        activeUser,
+        notBlockedWith(authorId, user.id),
+      ),
+    );
+  return rows.map((row) => row.id).filter((id) => id !== authorId);
 }
 
 /** Nom des communautés dont `viewerId` est membre : un invité par lien ne le voit pas */

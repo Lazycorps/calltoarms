@@ -5,6 +5,11 @@ const live = useLiveStore();
 const calls = computed(
   () => live.calls.filter((call) => call.community?.slug === props.community.slug).length,
 );
+const unread = computed(() =>
+  live.chat
+    .filter((item) => item.slug === props.community.slug)
+    .reduce((sum, item) => sum + item.unread, 0),
+);
 </script>
 
 <template>
@@ -21,6 +26,9 @@ const calls = computed(
     <span class="grid min-w-0 content-start gap-1">
       <span class="truncate text-lg font-semibold">{{ community.name }}</span>
       <CommunityFacts :community="community" />
+      <span v-if="unread" class="text-sm font-semibold text-highlighted">
+        {{ $t("chat.unread", { n: unread }, unread) }}
+      </span>
       <span v-if="calls" class="text-sm font-semibold text-primary">
         {{ $t("community.activeCalls", { n: calls }, calls) }}
       </span>

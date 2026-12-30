@@ -25,6 +25,8 @@ interface ApiContext {
   query: <T>(schema: ZodType<T>) => T;
   /** Paramètre de route au format UUID (404 sinon) */
   id: (name?: string) => string;
+  /** Paramètre de route entier (404 sinon) */
+  number: (name?: string) => number;
 }
 
 function toApiError(error: unknown): never {
@@ -41,6 +43,11 @@ function context(event: H3Event): Omit<ApiContext, "user"> {
     query: (schema) => schema.parse(getQuery(event)),
     id: (name = "id") => {
       const parsed = z.uuid().safeParse(event.context.params?.[name]);
+      if (!parsed.success) throw fail(404, "not_found");
+      return parsed.data;
+    },
+    number: (name = "id") => {
+      const parsed = z.coerce.number().int().positive().safeParse(event.context.params?.[name]);
       if (!parsed.success) throw fail(404, "not_found");
       return parsed.data;
     },

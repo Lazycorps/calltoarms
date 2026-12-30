@@ -150,6 +150,8 @@ export async function exportUserData(current: AuthUser) {
     notifications,
     reports,
     communities,
+    messages,
+    reactions,
   ] = await Promise.all([
     pick(
       db
@@ -236,6 +238,23 @@ export async function exportUserData(current: AuthUser) {
         .innerJoin(schema.community, eq(schema.community.id, schema.communityMember.communityId))
         .where(eq(schema.communityMember.userId, id)),
     ),
+    pick(
+      db
+        .select({
+          community: schema.community.name,
+          channel: schema.channel.name,
+          content: schema.message.content,
+          createdAt: schema.message.createdAt,
+          editedAt: schema.message.editedAt,
+          deletedAt: schema.message.deletedAt,
+        })
+        .from(schema.message)
+        .innerJoin(schema.channel, eq(schema.channel.id, schema.message.channelId))
+        .innerJoin(schema.community, eq(schema.community.id, schema.channel.communityId))
+        .where(eq(schema.message.authorId, id))
+        .orderBy(schema.message.id),
+    ),
+    pick(db.select().from(schema.messageReaction).where(eq(schema.messageReaction.userId, id))),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -256,6 +275,8 @@ export async function exportUserData(current: AuthUser) {
     notifications,
     reports,
     communities,
+    messages,
+    reactions,
   };
 }
 
@@ -281,6 +302,8 @@ export async function purgeOldData(): Promise<void> {
   await db
     .delete(schema.call)
     .where(and(sql`${schema.call.status} <> 'open'`, lt(schema.call.createdAt, daysAgo(90))));
+  // Gardés un temps pour juger un signalement, puis effacés pour de bon
+  await db.delete(schema.message).where(lt(schema.message.deletedAt, daysAgo(30)));
   await db.delete(schema.psnLink).where(lt(schema.psnLink.createdAt, daysAgo(1)));
   // Inscriptions jamais terminées
   await db.delete(user).where(and(isNull(user.username), lt(user.createdAt, daysAgo(30))));

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHAT_LIMITS } from "./chat";
 import { COMMUNITY_LIMITS } from "./community";
 
 export const USERNAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,19}$/;
@@ -77,3 +78,8 @@ export const communityFields = z.strictObject({
   visibility: z.enum(["private", "public"]),
   gameId: z.int().positive().nullable(),
 });
+
+export const channelFields = z.strictObject({
+  name: z.string().trim().min(1).max(CHAT_LIMITS.channelName),
+});
+export const messageContent = z.string().trim().min(1).max(CHAT_LIMITS.message);

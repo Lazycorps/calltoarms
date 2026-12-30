@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
@@ -598,6 +600,76 @@ export const communityBan = calltoarms.table(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.communityId, t.userId] })],
+);
+
+export const channel = calltoarms.table(
+  "channel",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    communityId: communityRef(),
+    name: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("channel_community").on(t.communityId, t.createdAt)],
+);
+
+const channelRef = () =>
+  uuid()
+    .notNull()
+    .references(() => channel.id, { onDelete: "cascade" });
+
+export const message = calltoarms.table(
+  "message",
+  {
+    /** Croissant dans un salon : l'envoi verrouille le salon avant de l'attribuer */
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    channelId: channelRef(),
+    authorId: userRef(),
+    /** Choisi par le client : un envoi répété après une coupure ne crée pas de doublon */
+    clientId: uuid().notNull(),
+    content: text().notNull(),
+    replyToId: bigint({ mode: "number" }).references((): AnyPgColumn => message.id, {
+      onDelete: "set null",
+    }),
+    /** Joueurs cités, ou à qui l'on répond */
+    mentions: uuid()
+      .array()
+      .default(sql`'{}'`)
+      .notNull(),
+    createdAt: createdAt(),
+    editedAt: at(),
+    /** Masqué pour tous, puis effacé par la purge */
+    deletedAt: at(),
+  },
+  (t) => [
+    index("message_channel").on(t.channelId, t.id),
+    uniqueIndex("message_client").on(t.authorId, t.clientId),
+    index("message_reply").on(t.replyToId),
+  ],
+);
+
+export const messageReaction = calltoarms.table(
+  "message_reaction",
+  {
+    messageId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    userId: userRef(),
+    emoji: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })],
+);
+
+/** Dernier message lu, par joueur et par salon */
+export const channelRead = calltoarms.table(
+  "channel_read",
+  {
+    userId: userRef(),
+    channelId: channelRef(),
+    messageId: bigint({ mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channelId] })],
 );
 
 // ---------------------------------------------------------------- Modération
