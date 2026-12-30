@@ -12,6 +12,20 @@ const RULES: { name: string; method: string; path: RegExp; limit: number; window
   { name: "call", method: "POST", path: /^\/api\/calls$/, limit: 10, windowMs: 10 * MINUTE },
   { name: "session", method: "POST", path: /^\/api\/sessions$/, limit: 10, windowMs: 10 * MINUTE },
   { name: "friend", method: "POST", path: /^\/api\/friends$/, limit: 30, windowMs: 10 * MINUTE },
+  {
+    name: "community",
+    method: "POST",
+    path: /^\/api\/communities$/,
+    limit: 10,
+    windowMs: 60 * MINUTE,
+  },
+  {
+    name: "community-invite",
+    method: "POST",
+    path: /^\/api\/communities\/[^/]+\/invitations$/,
+    limit: 20,
+    windowMs: 10 * MINUTE,
+  },
   { name: "report", method: "POST", path: /^\/api\/reports$/, limit: 10, windowMs: 60 * MINUTE },
   {
     name: "psn",

@@ -13,7 +13,8 @@
     "profile": "Mon profil",
     "logout": "Se déconnecter",
     "main": "Navigation principale",
-    "account": "Mon compte"
+    "account": "Mon compte",
+    "communities": "Communautés"
   },
   "common": {
     "cancel": "Annuler",
@@ -282,7 +283,8 @@
     "session_confirmed": "La date de « {title} » est fixée",
     "session_cancelled": "La session « {title} » est annulée",
     "session_reminder": "« {title} » commence bientôt",
-    "psn_expiring": "Le jeton PlayStation doit être renouvelé"
+    "psn_expiring": "Le jeton PlayStation doit être renouvelé",
+    "community_invite": "{actor} t'invite dans la communauté « {title} »"
   },
   "settings": {
     "title": "Réglages",
@@ -322,7 +324,8 @@
       "session_invite": "Invitations à une session",
       "session_confirmed": "Dates confirmées",
       "session_cancelled": "Sessions annulées",
-      "session_reminder": "Rappels de session"
+      "session_reminder": "Rappels de session",
+      "community_invite": "Invitation dans une communauté"
     },
     "quiet": "Heures calmes",
     "quietHelp": "Aucune notification push pendant cette plage.",
@@ -454,7 +457,14 @@
     "psn_not_found": "Aucun joueur PSN ne porte ce pseudo.",
     "psn_code_missing": "Le code n'est pas encore visible dans « À propos ». Vérifie qu'il est enregistré, puis réessaie dans une minute.",
     "psn_code_expired": "Ce code a expiré. Recommence avec ton pseudo PSN.",
-    "psn_token_refused": "Sony refuse ce jeton. Reconnecte-toi avec le compte dédié et copie le nouveau."
+    "psn_token_refused": "Sony refuse ce jeton. Reconnecte-toi avec le compte dédié et copie le nouveau.",
+    "community_not_found": "Cette communauté est introuvable.",
+    "community_forbidden": "Ton rôle ne permet pas cette action.",
+    "community_full": "Cette communauté est complète.",
+    "community_game_required": "Choisis un jeu pour une communauté publique.",
+    "community_name_taken": "Ce nom n'est pas disponible. Essaie-en un autre.",
+    "community_owner_leaves": "Cède d'abord la communauté à un membre, ou supprime-la.",
+    "too_many_communities": "Tu gères déjà 5 communautés."
   },
   "library": {
     "add": "Ajouter un jeu",
@@ -556,5 +566,70 @@
     "platforms": "Plateformes",
     "noAchievements": "Aucun succès pour l'instant.",
     "finished": "Jeu terminé"
+  },
+  "community": {
+    "title": "Communautés",
+    "mine": "Les miennes",
+    "discover": "Découvrir",
+    "new": "Créer une communauté",
+    "edit": "Modifier la communauté",
+    "none": "Tu n'es dans aucune communauté. Crée la tienne, ou cherche un groupe dans « Découvrir ».",
+    "noResults": "Aucune communauté publique ne correspond.",
+    "search": "Chercher une communauté",
+    "filterGame": "Filtrer par jeu",
+    "allGames": "Tous les jeux",
+    "members": "Aucun membre | {n} membre | {n} membres",
+    "private": "Privée",
+    "public": "Publique",
+    "name": "Nom",
+    "description": "Présentation",
+    "visibility": "Qui peut la rejoindre",
+    "privateHelp": "Seulement avec le lien d'invitation. Elle n'apparaît nulle part.",
+    "publicHelp": "Tout le monde peut la trouver et la rejoindre.",
+    "game": "Jeu principal",
+    "gameRequired": "Obligatoire pour une communauté publique.",
+    "create": "Créer",
+    "created": "Communauté créée",
+    "join": "Rejoindre",
+    "loginToJoin": "Se connecter pour rejoindre",
+    "open": "Ouvrir la communauté",
+    "invites": "Rejoins « {name} » sur Calltoarms",
+    "previewText": "Une communauté pour jouer ensemble.",
+    "people": "Membres",
+    "you": "toi",
+    "role": {
+      "owner": "Propriétaire",
+      "moderator": "Modérateur",
+      "member": "Membre"
+    },
+    "invite": "Inviter",
+    "inviteHelp": "Toute personne qui a ce lien peut entrer.",
+    "renew": "Changer le lien",
+    "renewed": "Nouveau lien créé. L'ancien ne marche plus.",
+    "inviteFriends": "Inviter des amis",
+    "send": "Envoyer",
+    "sent": "Invitations envoyées",
+    "allFriendsIn": "Tous tes amis sont déjà membres.",
+    "preferences": "Mes réglages ici",
+    "showPresence": "Montrer à quoi je joue",
+    "showPresenceHelp": "Aux membres qui ne sont pas tes amis. Ta bibliothèque reste réservée à tes amis.",
+    "presenceOff": "Ta présence est masquée pour tout le monde dans tes réglages.",
+    "leave": "Quitter la communauté",
+    "leaveConfirm": "Quitter « {name} » ?",
+    "delete": "Supprimer la communauté",
+    "deleteConfirm": "Supprimer « {name} » pour tous ses membres ? C'est définitif.",
+    "deleted": "Communauté supprimée",
+    "promote": "Nommer modérateur",
+    "demote": "Retirer le rôle de modérateur",
+    "transfer": "Céder la communauté",
+    "transferConfirm": "Céder « {name} » à {player} ? Tu deviendras modérateur.",
+    "kick": "Exclure",
+    "kickConfirm": "Exclure {player} ? Cette personne pourra revenir avec le lien.",
+    "ban": "Bannir",
+    "banConfirm": "Bannir {player} ? Cette personne ne pourra plus revenir.",
+    "bans": "Bannis",
+    "unban": "Autoriser à revenir",
+    "actions": "Actions sur {player}",
+    "lost": "Tu n'as plus accès à cette communauté."
   }
 }

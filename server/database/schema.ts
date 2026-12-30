@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import {
+  COMMUNITY_NOTIFY,
   LINKED_PLATFORMS,
   type NotificationData,
   type NotificationType,
@@ -529,6 +530,63 @@ export const notificationPref = calltoarms.table("notification_pref", {
   quietStart: integer(),
   quietEnd: integer(),
 });
+
+// ---------------------------------------------------------------- Communautés
+
+export const community = calltoarms.table(
+  "community",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    description: text(),
+    visibility: text({ enum: ["private", "public"] }).notNull(),
+    gameId: integer().references(() => game.id, { onDelete: "set null" }),
+    inviteToken: text().notNull().unique(),
+    /** Suspendue par la modération : introuvable pour tous */
+    suspendedAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("community_public").on(t.visibility, t.gameId)],
+);
+
+const communityRef = () =>
+  uuid()
+    .notNull()
+    .references(() => community.id, { onDelete: "cascade" });
+
+export const communityMember = calltoarms.table(
+  "community_member",
+  {
+    communityId: communityRef(),
+    userId: userRef(),
+    role: text({ enum: ["owner", "moderator", "member"] })
+      .default("member")
+      .notNull(),
+    /** Montrer à quoi je joue aux membres qui ne sont pas mes amis */
+    showPresence: boolean().default(false).notNull(),
+    notify: text({ enum: COMMUNITY_NOTIFY }).default("calls").notNull(),
+    joinedAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.communityId, t.userId] }),
+    index("community_member_user").on(t.userId),
+    uniqueIndex("community_one_owner")
+      .on(t.communityId)
+      .where(sql`${t.role} = 'owner'`),
+  ],
+);
+
+export const communityBan = calltoarms.table(
+  "community_ban",
+  {
+    communityId: communityRef(),
+    userId: userRef(),
+    bannedBy: uuid().references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.userId] })],
+);
 
 // ---------------------------------------------------------------- Modération
 

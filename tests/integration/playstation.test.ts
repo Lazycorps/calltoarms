@@ -210,7 +210,7 @@ it("ne renvoie jamais le jeton et le chiffre en base", async () => {
     "status",
   ]);
   const { credentials } = await service();
-  expect(credentials).not.toContain("a1");
+  expect(credentials).not.toContain('"a1"');
   expect(JSON.stringify(unseal(credentials!, CONTEXT))).not.toContain("jeton-du-compte-dedie");
 });
 

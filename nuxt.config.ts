@@ -11,6 +11,7 @@ export default defineNuxtConfig({
     "/": { ssr: true },
     "/g/**": { ssr: true },
     "/c/**": { ssr: true, headers: { "Referrer-Policy": "no-referrer" } },
+    "/i/**": { ssr: true, headers: { "Referrer-Policy": "no-referrer" } },
     "/f/**": { ssr: true, headers: { "Referrer-Policy": "no-referrer" } },
     "/privacy": { ssr: true },
     "/terms": { ssr: true },

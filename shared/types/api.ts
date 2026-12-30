@@ -15,6 +15,7 @@ export type NotificationType =
   | "session_confirmed"
   | "session_cancelled"
   | "session_reminder"
+  | "community_invite"
   | "psn_expiring";
 
 /** Notifications réglables par le joueur ; `psn_expiring` ne concerne que les administrateurs */
@@ -28,6 +29,7 @@ export const NOTIFICATION_TYPES: NotificationType[] = [
   "session_confirmed",
   "session_cancelled",
   "session_reminder",
+  "community_invite",
 ];
 
 export interface NotificationData {
@@ -39,11 +41,13 @@ export interface NotificationData {
   message?: string;
   response?: "joining" | "soon" | "declined";
   startsAt?: string;
+  /** Lien d'invitation d'une communauté */
+  communityToken?: string;
 }
 
 /** Signal envoyé au client, qui recharge la partie concernée */
 export interface LiveEvent {
-  type: "presence" | "call" | "session" | "friends" | "notification" | "library";
+  type: "presence" | "call" | "session" | "friends" | "notification" | "library" | "community";
   id?: string;
 }
 
@@ -320,4 +324,39 @@ export interface PlatformAccountDTO {
   lastSyncAt: string | null;
   games: number;
   achievements: number;
+}
+
+// ---------------------------------------------------------------- Communautés
+
+export type CommunityRole = "owner" | "moderator" | "member";
+/** `calls` : appels et mentions seulement */
+export const COMMUNITY_NOTIFY = ["all", "calls", "none"] as const;
+export type CommunityNotify = (typeof COMMUNITY_NOTIFY)[number];
+
+export interface CommunityCard {
+  slug: string;
+  name: string;
+  description: string | null;
+  visibility: "private" | "public";
+  game: GameCard | null;
+  members: number;
+  /** Rôle du joueur qui regarde ; null s'il n'est pas membre */
+  role: CommunityRole | null;
+}
+export type CommunityPreview = CommunityCard;
+
+export interface CommunityPerson extends PlayerCard {
+  role: CommunityRole;
+  presence: PresenceDTO | null;
+}
+
+export interface CommunityDTO extends CommunityCard {
+  id: string;
+  /** Réservé aux membres */
+  membership: {
+    inviteToken: string;
+    showPresence: boolean;
+    notify: CommunityNotify;
+    people: CommunityPerson[];
+  } | null;
 }

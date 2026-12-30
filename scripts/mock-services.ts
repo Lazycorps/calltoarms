@@ -8,7 +8,7 @@ const ORIGIN = `http://localhost:${PORT}`;
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "mock", alg: "RS256", use: "sig" };
 
-const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "gina", "admin"];
+const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "gina", "hana", "ivan", "admin"];
 const STEAM: Record<string, string> = {
   alice: "76561190000000001",
   bob: "76561190000000002",

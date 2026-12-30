@@ -23,6 +23,7 @@ import type {
 import {
   achievementSet,
   call,
+  community,
   finishedGame,
   game,
   gameExternalId,
@@ -496,6 +497,7 @@ export async function mergeGames(fromId: number, toId: number): Promise<void> {
     await tx.update(playActivity).set({ gameId: toId }).where(eq(playActivity.gameId, fromId));
     await tx.update(call).set({ gameId: toId }).where(eq(call.gameId, fromId));
     await tx.update(session).set({ gameId: toId }).where(eq(session.gameId, fromId));
+    await tx.update(community).set({ gameId: toId }).where(eq(community.gameId, fromId));
     await tx.update(gameExternalId).set({ gameId: toId }).where(eq(gameExternalId.gameId, fromId));
     await tx.delete(game).where(eq(game.id, fromId));
   });

@@ -11,6 +11,8 @@ export async function join(
   await page.goto(path);
   if (path.startsWith("/c/"))
     await page.getByRole("link", { name: "Se connecter pour répondre" }).click();
+  if (path.startsWith("/i/"))
+    await page.getByRole("link", { name: "Se connecter pour rejoindre" }).click();
   await page.getByRole("link", { name, exact: true }).click();
   await page.getByLabel("Pseudo").fill(username);
   await page.getByLabel("J'accepte les conditions").check();

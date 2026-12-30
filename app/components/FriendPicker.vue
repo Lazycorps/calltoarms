@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const model = defineModel<string[]>({ required: true });
+const props = defineProps<{ hidden?: string[] }>();
 const live = useLiveStore();
+const shown = computed(() => live.friends.filter((friend) => !props.hidden?.includes(friend.id)));
 const toggle = (id: string) => {
   model.value = model.value.includes(id)
     ? model.value.filter((item) => item !== id)
@@ -11,7 +13,7 @@ const toggle = (id: string) => {
 <template>
   <div class="flex flex-wrap gap-2">
     <button
-      v-for="friend in live.friends"
+      v-for="friend in shown"
       :key="friend.id"
       type="button"
       :aria-pressed="model.includes(friend.id)"

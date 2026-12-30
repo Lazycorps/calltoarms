@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COMMUNITY_LIMITS } from "./community";
 
 export const USERNAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,19}$/;
 const RESERVED = new Set(["admin", "calltoarms", "support", "moderation", "moderator", "search"]);
@@ -69,3 +70,10 @@ export function isPushEndpoint(value: string): boolean {
     return false;
   }
 }
+
+export const communityFields = z.strictObject({
+  name: z.string().trim().min(3).max(COMMUNITY_LIMITS.name),
+  description: optionalText(COMMUNITY_LIMITS.description),
+  visibility: z.enum(["private", "public"]),
+  gameId: z.int().positive().nullable(),
+});

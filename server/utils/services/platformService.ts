@@ -25,11 +25,10 @@ import { type XboxCredentials, XboxLinkError, renewXbox } from "../../platforms/
 import { db } from "../drizzle";
 import { fail } from "../errors";
 import { enqueue } from "../jobs";
-import { publish } from "../realtime";
 import { seal, unseal } from "../secretBox";
 import { forgetFinished, resolveGames } from "./gameService";
 import { getPsnToken, isPsnReady, refusePsnToken } from "./psnAccountService";
-import { announceLibrary, getFriendIds } from "./visibilityService";
+import { announceLibrary, announcePresence } from "./visibilityService";
 
 /** Au-delà, le temps ajouté ne peut plus être attribué à un jour précis */
 const MAX_GAP_MS = 3 * 86_400_000;
@@ -175,7 +174,7 @@ export async function unlinkPlatform(
         .where(and(eq(table.userId, userId), inArray(table.setId, setsOf(platform))));
     }
   });
-  await publish(await getFriendIds(userId), { type: "presence" });
+  await announcePresence(userId);
 }
 
 /** Au démarrage : relance les synchronisations demandées pendant que la file était arrêtée */

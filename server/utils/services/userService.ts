@@ -7,7 +7,8 @@ import { db } from "../drizzle";
 import { fail } from "../errors";
 import type { LogtoIdentity } from "../logto";
 import { publish } from "../realtime";
-import { getFriendIds, getOwnPresence } from "./visibilityService";
+import { handOverCommunities } from "./communityService";
+import { announcePresence, getFriendIds, getOwnPresence } from "./visibilityService";
 
 const { user } = schema;
 const newFriendCode = () => randomBytes(9).toString("base64url");
@@ -106,7 +107,7 @@ function isUniqueViolation(error: unknown): boolean {
 export async function updateProfile(userId: string, changes: ProfileChanges): Promise<AuthUser> {
   try {
     const [row] = await db.update(user).set(changes).where(eq(user.id, userId)).returning();
-    if (changes.presenceVisibility) await publish(await getFriendIds(userId), { type: "presence" });
+    if (changes.presenceVisibility) await announcePresence(userId, true);
     return row!;
   } catch (error) {
     if (isUniqueViolation(error)) throw fail(409, "username_taken");
@@ -148,6 +149,7 @@ export async function exportUserData(current: AuthUser) {
     votes,
     notifications,
     reports,
+    communities,
   ] = await Promise.all([
     pick(
       db
@@ -221,6 +223,19 @@ export async function exportUserData(current: AuthUser) {
     pick(db.select().from(schema.sessionVote).where(eq(schema.sessionVote.userId, id))),
     pick(db.select().from(schema.notification).where(eq(schema.notification.userId, id))),
     pick(db.select().from(schema.report).where(eq(schema.report.reporterId, id))),
+    pick(
+      db
+        .select({
+          community: schema.community.name,
+          role: schema.communityMember.role,
+          showPresence: schema.communityMember.showPresence,
+          notify: schema.communityMember.notify,
+          joinedAt: schema.communityMember.joinedAt,
+        })
+        .from(schema.communityMember)
+        .innerJoin(schema.community, eq(schema.community.id, schema.communityMember.communityId))
+        .where(eq(schema.communityMember.userId, id)),
+    ),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -240,14 +255,20 @@ export async function exportUserData(current: AuthUser) {
     votes,
     notifications,
     reports,
+    communities,
   };
 }
 
 /** Efface le compte Calltoarms (cascade). Le compte Logto, partagé, n'est pas touché. */
 export async function deleteUser(userId: string): Promise<void> {
   const friends = await getFriendIds(userId);
-  await db.delete(user).where(eq(user.id, userId));
+  const communities = await db.transaction(async (tx) => {
+    const affected = await handOverCommunities(tx, userId);
+    await tx.delete(user).where(eq(user.id, userId));
+    return affected;
+  });
   await publish(friends, { type: "friends" });
+  for (const [id, members] of communities) await publish(members, { type: "community", id });
 }
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);

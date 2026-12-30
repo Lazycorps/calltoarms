@@ -12,10 +12,9 @@ import { PlatformAuthError, PlatformBusyError, type PlatformProfile } from "../.
 import { fetchXboxTitles, xboxConfigured } from "../../platforms/xbox";
 import { db } from "../drizzle";
 import { enqueue } from "../jobs";
-import { publish } from "../realtime";
 import { getGame, resolveGames } from "./gameService";
 import { getAccess, recordFailure } from "./platformService";
-import { getFriendIds } from "./visibilityService";
+import { announcePresence } from "./visibilityService";
 
 const MINUTE = 60_000;
 /** `active` : le joueur ou un ami est sur Calltoarms. Xbox demande un appel par joueur : plus rare. */
@@ -28,15 +27,6 @@ type LivePlatform = keyof typeof INTERVALS;
 const MAX_STEAM_PER_RUN = 40 * STEAM_BATCH;
 /** Au plus 72 000 appels par jour, sous le quota Xbox */
 const MAX_XBOX_PER_RUN = 50;
-
-async function announce(userId: string): Promise<void> {
-  const [row] = await db
-    .select({ visibility: user.presenceVisibility })
-    .from(user)
-    .where(eq(user.id, userId));
-  const friends = row?.visibility === "friends" ? await getFriendIds(userId) : [];
-  await publish([userId, ...friends], { type: "presence", id: userId });
-}
 
 export async function setAvailable(
   userId: string,
@@ -54,12 +44,12 @@ export async function setAvailable(
     .insert(presence)
     .values({ userId, source: "manual", ...values })
     .onConflictDoUpdate({ target: [presence.userId, presence.source], set: values });
-  await announce(userId);
+  await announcePresence(userId);
 }
 
 export async function clearAvailable(userId: string): Promise<void> {
   await db.delete(presence).where(and(eq(presence.userId, userId), eq(presence.source, "manual")));
-  await announce(userId);
+  await announcePresence(userId);
 }
 
 interface DueAccount {
@@ -261,7 +251,7 @@ async function switchGame(
     }
     return finished.length > 0;
   });
-  await announce(userId);
+  await announcePresence(userId);
   // Partie finie : temps et succès suivent, une fois comptés par la plateforme
   if (ended) await enqueue("platform-sync", { userId, platform: source }, { startAfter: 300 });
 }

@@ -9,9 +9,14 @@ const links = computed(() => [
   { to: "/home", icon: "i-lucide-house", label: t("nav.home") },
   { to: "/games", icon: "i-lucide-gamepad-2", label: t("nav.games") },
   { to: "/friends", icon: "i-lucide-users", label: t("nav.friends"), badge: live.incoming.length },
-  { to: "/sessions", icon: "i-lucide-calendar-days", label: t("nav.sessions") },
+  { to: "/communities", icon: "i-lucide-messages-square", label: t("nav.communities") },
 ]);
-/** Sur mobile, la barre est pleine : la bibliothèque passe par le menu du compte et la page Jeux */
+const sessions = computed(() => ({
+  to: "/sessions",
+  icon: "i-lucide-calendar-days",
+  label: t("nav.sessions"),
+}));
+/** Sur mobile, la barre est pleine : bibliothèque et sessions passent par le menu du compte */
 const library = computed(() => ({
   to: `/u/${store.me?.username}/library`,
   icon: "i-lucide-library-big",
@@ -21,11 +26,13 @@ const sideLinks = computed(() => [
   ...links.value.slice(0, 2),
   { ...library.value, badge: 0 },
   ...links.value.slice(2),
+  { ...sessions.value, badge: 0 },
 ]);
 const account = computed(() => [
   [
     { label: t("nav.profile"), icon: "i-lucide-user", to: `/u/${store.me?.username}` },
     library.value,
+    sessions.value,
     { label: t("nav.settings"), icon: "i-lucide-settings", to: "/settings" },
     ...(store.me?.role === "admin"
       ? [{ label: t("nav.admin"), icon: "i-lucide-shield", to: "/admin" }]
@@ -119,7 +126,7 @@ watch(signedIn, (value) => value && live.connect(), { immediate: import.meta.cli
         </div>
         <NuxtLink
           :to="link.to"
-          class="relative flex h-(--bottom-bar) flex-col items-center justify-center gap-1 text-xs text-muted"
+          class="relative flex h-(--bottom-bar) flex-col items-center justify-center gap-1 text-[0.6875rem] text-muted"
           active-class="text-highlighted"
         >
           <UIcon :name="link.icon" class="size-5" />{{ link.label }}

@@ -37,7 +37,7 @@ export async function notify({ userIds, type, actorId, data = {} }: NotifyInput)
     data.gameId ? eq(mute.gameId, data.gameId) : undefined,
   ].filter((condition) => condition !== undefined);
   // Une session acceptée doit toujours prévenir : les sourdines ne visent que les sollicitations
-  if (mutedBy.length && (type === "call_received" || type === "session_invite")) {
+  if (mutedBy.length && ["call_received", "session_invite", "community_invite"].includes(type)) {
     const rows = await db
       .select({ userId: mute.userId })
       .from(mute)

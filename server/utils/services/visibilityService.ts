@@ -10,8 +10,23 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { GameCard, PlayerCard, PresenceDTO, Relation } from "../../../shared/types/api";
-import { block, friendship, game, presence, user } from "../../database/schema";
+import type {
+  CommunityPerson,
+  GameCard,
+  PlayerCard,
+  PresenceDTO,
+  Relation,
+} from "../../../shared/types/api";
+import {
+  block,
+  community,
+  communityBan,
+  communityMember,
+  friendship,
+  game,
+  presence,
+  user,
+} from "../../database/schema";
 import { db } from "../drizzle";
 import { fail } from "../errors";
 import { publish } from "../realtime";
@@ -19,7 +34,8 @@ import { publish } from "../realtime";
 /**
  * Point de passage unique pour lire les données d'un autre joueur.
  * Règles : un blocage (dans un sens ou l'autre) ou une suspension rend le joueur introuvable ;
- * présence et bibliothèque ne sont visibles que des amis, selon ses réglages.
+ * présence et bibliothèque ne sont visibles que des amis, selon ses réglages. Une communauté ne
+ * montre à ses membres que la présence, et seulement si le joueur l'a accepté.
  */
 
 /** Condition SQL : aucun blocage entre `viewerId` et le joueur de la colonne */
@@ -190,4 +206,95 @@ export async function getFriendsPresence(viewerId: string): Promise<Map<string, 
     (friend) => friend.presenceVisibility === "friends",
   );
   return await currentPresences(visible.map((friend) => friend.id));
+}
+
+/**
+ * Prévient ceux qui peuvent voir la présence du joueur : amis, et membres des communautés où il
+ * la montre. `always` : aussi quand il vient de la masquer, pour qu'elle disparaisse.
+ */
+export async function announcePresence(userId: string, always = false): Promise<void> {
+  const [row] = await db
+    .select({ visibility: user.presenceVisibility })
+    .from(user)
+    .where(eq(user.id, userId));
+  const shown = always || row?.visibility === "friends";
+  await publish([userId, ...(shown ? await getFriendIds(userId) : [])], {
+    type: "presence",
+    id: userId,
+  });
+  if (!shown) return;
+  const shared = await db
+    .select({ id: communityMember.communityId })
+    .from(communityMember)
+    .where(and(eq(communityMember.userId, userId), eq(communityMember.showPresence, true)));
+  for (const { id } of shared) {
+    const members = await db
+      .select({ userId: communityMember.userId })
+      .from(communityMember)
+      .where(eq(communityMember.communityId, id));
+    await publish(
+      members.map((member) => member.userId),
+      { type: "community", id },
+    );
+  }
+}
+
+/** Communauté visible par `viewerId` : membre, ou publique. 404 si suspendue, privée ou s'il est banni. */
+export async function findCommunity(viewerId: string, slug: string) {
+  const [row] = await db
+    .select({ community, member: communityMember, ban: communityBan })
+    .from(community)
+    .leftJoin(
+      communityMember,
+      and(eq(communityMember.communityId, community.id), eq(communityMember.userId, viewerId)),
+    )
+    .leftJoin(
+      communityBan,
+      and(eq(communityBan.communityId, community.id), eq(communityBan.userId, viewerId)),
+    )
+    .where(and(eq(community.slug, slug), isNull(community.suspendedAt)));
+  if (!row || row.ban || (!row.member && row.community.visibility !== "public")) {
+    throw fail(404, "community_not_found");
+  }
+  return row;
+}
+
+/** Membres que `viewerId`, lui-même membre, peut voir ; l'appartenance est vérifiée par l'appelant */
+export async function getCommunityMembers(
+  viewerId: string,
+  communityId: string,
+): Promise<CommunityPerson[]> {
+  const rows = await db
+    .select({
+      player: playerColumns,
+      presenceVisibility: user.presenceVisibility,
+      role: communityMember.role,
+      showPresence: communityMember.showPresence,
+    })
+    .from(communityMember)
+    .innerJoin(user, eq(user.id, communityMember.userId))
+    .where(
+      and(
+        eq(communityMember.communityId, communityId),
+        activeUser,
+        notBlockedWith(viewerId, user.id),
+      ),
+    )
+    .orderBy(
+      sql`case ${communityMember.role} when 'owner' then 0 when 'moderator' then 1 else 2 end`,
+      sql`lower(${user.username})`,
+    );
+  // Le réglage global « personne » l'emporte sur l'accord donné à la communauté
+  const sharing = rows
+    .filter((row) => row.showPresence && row.presenceVisibility === "friends")
+    .map((row) => row.player.id);
+  const [friends, shared] = await Promise.all([
+    getFriendsPresence(viewerId),
+    currentPresences([viewerId, ...sharing]),
+  ]);
+  return rows.map((row) => ({
+    ...toPlayerCard(row.player),
+    role: row.role,
+    presence: shared.get(row.player.id) ?? friends.get(row.player.id) ?? null,
+  }));
 }
