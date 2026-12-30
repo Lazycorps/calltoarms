@@ -21,6 +21,7 @@ import { type Tx, db } from "../drizzle";
 import { fail } from "../errors";
 import { publish } from "../realtime";
 import { getGame } from "./gameService";
+import { closeToMember, openToMember } from "./groupPlayService";
 import { notify } from "./notificationService";
 import {
   activeUser,
@@ -74,6 +75,12 @@ const announce = async (communityId: string, also: string[] = []) =>
     type: "community",
     id: communityId,
   });
+
+/** Appels et sessions de groupe à recharger, après un changement de membres */
+async function refreshPlay(userIds: string[]): Promise<void> {
+  await publish(userIds, { type: "call" });
+  await publish(userIds, { type: "session" });
+}
 
 /** Membre dont le rôle convient ; 404 pour un non-membre, 403 si son rôle ne suffit pas */
 async function requireRole(
@@ -150,8 +157,13 @@ export async function updateCommunity(
 export async function deleteCommunity(userId: string, slug: string): Promise<void> {
   const { community: row } = await requireRole(userId, slug, isOwner);
   const members = await memberIds(row.id);
-  await db.delete(community).where(eq(community.id, row.id));
+  await db.transaction(async (tx) => {
+    await lock(tx, row.id);
+    await closeToMember(tx, row.id, null);
+    await tx.delete(community).where(eq(community.id, row.id));
+  });
   await publish(members, { type: "community", id: row.id });
+  await refreshPlay(members);
 }
 
 export async function renewInvite(userId: string, slug: string): Promise<void> {
@@ -189,9 +201,13 @@ export async function joinCommunity(
     const count = await tx.$count(communityMember, eq(communityMember.communityId, row.id));
     if (count >= COMMUNITY_LIMITS.members) throw fail(409, "community_full");
     await tx.insert(communityMember).values({ communityId: row.id, userId });
+    await openToMember(tx, row.id, userId);
     return { row, added: true };
   });
-  if (joined.added) await announce(joined.row.id);
+  if (joined.added) {
+    await announce(joined.row.id);
+    await refreshPlay([userId]);
+  }
   return joined.row.slug;
 }
 
@@ -203,8 +219,10 @@ export async function leaveCommunity(userId: string, slug: string): Promise<void
     await tx
       .delete(communityMember)
       .where(and(eq(communityMember.communityId, row.id), eq(communityMember.userId, userId)));
+    await closeToMember(tx, row.id, userId);
   });
   await announce(row.id, [userId]);
+  await refreshPlay([userId, ...(await memberIds(row.id))]);
 }
 
 export async function saveMembership(
@@ -237,6 +255,7 @@ export async function removeMember(
     await tx
       .delete(communityMember)
       .where(and(eq(communityMember.communityId, row.id), eq(communityMember.userId, targetId)));
+    await closeToMember(tx, row.id, targetId);
     if (ban) {
       await tx
         .insert(communityBan)
@@ -245,6 +264,7 @@ export async function removeMember(
     }
   });
   await announce(row.id, [targetId]);
+  await refreshPlay([targetId, ...(await memberIds(row.id))]);
 }
 
 export async function listBans(userId: string, slug: string): Promise<PlayerCard[]> {
@@ -478,6 +498,7 @@ export async function handOverCommunities(tx: Tx, userId: string): Promise<Map<s
     if (role !== "owner") continue;
     const next = others[0];
     if (!next || next.suspendedAt) {
+      await closeToMember(tx, communityId, null);
       await tx.delete(community).where(eq(community.id, communityId));
       continue;
     }

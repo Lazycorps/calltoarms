@@ -31,7 +31,7 @@ useHead({ title: () => `${call.value?.game.name ?? ""} - Calltoarms` });
     <div class="grid max-w-2xl gap-6">
       <div>
         <p class="text-muted">
-          {{ call.isHost ? $t("call.yours") : $t("call.by", { name: call.host.displayName }) }}
+          <CallOrigin :call="call" />
         </p>
         <h1 class="text-5xl leading-none font-semibold">{{ call.game.name }}</h1>
       </div>

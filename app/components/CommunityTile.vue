@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { CommunityCard } from "#shared/types/api";
-defineProps<{ community: CommunityCard }>();
+const props = defineProps<{ community: CommunityCard }>();
+const live = useLiveStore();
+const calls = computed(
+  () => live.calls.filter((call) => call.community?.slug === props.community.slug).length,
+);
 </script>
 
 <template>
@@ -17,6 +21,9 @@ defineProps<{ community: CommunityCard }>();
     <span class="grid min-w-0 content-start gap-1">
       <span class="truncate text-lg font-semibold">{{ community.name }}</span>
       <CommunityFacts :community="community" />
+      <span v-if="calls" class="text-sm font-semibold text-primary">
+        {{ $t("community.activeCalls", { n: calls }, calls) }}
+      </span>
       <span v-if="community.description" class="line-clamp-2 text-sm break-words">
         {{ community.description }}
       </span>

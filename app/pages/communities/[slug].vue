@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CommunityDTO } from "#shared/types/api";
+import type { CommunityDTO, CommunityNotify } from "#shared/types/api";
 import { canModerate } from "#shared/utils/community";
 const route = useRoute();
 const { t } = useI18n();
@@ -32,9 +32,9 @@ const join = () =>
     await $fetch(`${url}/membership`, { method: "POST" });
     await refresh();
   });
-const share = (showPresence: boolean) =>
+const save = (changes: { showPresence?: boolean; notify?: CommunityNotify }) =>
   run(async () => {
-    await $fetch(`${url}/membership`, { method: "PATCH", body: { showPresence } });
+    await $fetch(`${url}/membership`, { method: "PATCH", body: changes });
     await refresh();
   });
 async function leave() {
@@ -91,6 +91,7 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
 
     <div v-if="community.membership" class="grid gap-10 lg:grid-cols-[1.6fr_1fr] lg:gap-12">
       <div class="grid content-start gap-10">
+        <CommunityPlay :community="community" />
         <CommunityPeople :community="community" @changed="refresh()" />
         <CommunityBans
           v-if="community.role && canModerate(community.role)"
@@ -113,7 +114,14 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
               )
             "
             :disabled="busy"
-            @update:model-value="share"
+            @update:model-value="(value) => save({ showPresence: value })"
+          />
+          <USwitch
+            :model-value="community.membership.notify !== 'none'"
+            :label="$t('community.notify')"
+            :description="$t('community.notifyHelp')"
+            :disabled="busy"
+            @update:model-value="(value) => save({ notify: value ? 'calls' : 'none' })"
           />
           <UButton
             v-if="community.role === 'owner'"

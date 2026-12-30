@@ -35,7 +35,14 @@ useHead({ title: () => `${item.value?.title ?? ""} - Calltoarms` });
     </NuxtLink>
     <div class="grid max-w-2xl gap-6">
       <div>
-        <p class="text-muted">{{ $t("sessions.by", { name: item.host.displayName }) }}</p>
+        <p class="text-muted">
+          {{
+            $t(item.community ? "sessions.byInGroup" : "sessions.by", {
+              name: item.host.displayName,
+              community: item.community?.name,
+            })
+          }}
+        </p>
         <h1 class="text-5xl leading-none font-semibold">{{ item.title }}</h1>
         <p v-if="item.startsAt" class="mt-3 text-xl font-medium">
           {{ day(item.startsAt) }}, {{ time(item.startsAt) }}

@@ -151,7 +151,12 @@
     "loginToJoin": "Se connecter pour répondre",
     "invites": "{name} t'appelle sur {game}",
     "previewText": "Réponds en un geste sur Calltoarms.",
-    "plan": "Planifier une session"
+    "plan": "Planifier une session",
+    "community": "Une communauté",
+    "communityHint": "Tous ses membres peuvent répondre.",
+    "communityPick": "Communauté à appeler",
+    "inGroup": "{name} appelle « {community} »",
+    "yoursInGroup": "Ton appel à « {community} »"
   },
   "games": {
     "title": "Jeux",
@@ -267,7 +272,10 @@
     "cancel": "Annuler la session",
     "cancelConfirm": "Annuler cette session ? Tous les invités seront prévenus.",
     "by": "Organisée par {name}",
-    "goingCount": "{n} participant | {n} participants"
+    "goingCount": "{n} participant | {n} participants",
+    "inviteWho": "Qui inviter ?",
+    "friendsOnly": "Des amis",
+    "byInGroup": "Organisée par {name} pour « {community} »"
   },
   "notifications": {
     "title": "Notifications",
@@ -284,7 +292,9 @@
     "session_cancelled": "La session « {title} » est annulée",
     "session_reminder": "« {title} » commence bientôt",
     "psn_expiring": "Le jeton PlayStation doit être renouvelé",
-    "community_invite": "{actor} t'invite dans la communauté « {title} »"
+    "community_invite": "{actor} t'invite dans la communauté « {title} »",
+    "call_received_group": "{actor} appelle « {community} » sur {game}",
+    "session_invite_group": "{actor} propose la session « {title} » à « {community} »"
   },
   "settings": {
     "title": "Réglages",
@@ -464,7 +474,8 @@
     "community_game_required": "Choisis un jeu pour une communauté publique.",
     "community_name_taken": "Ce nom n'est pas disponible. Essaie-en un autre.",
     "community_owner_leaves": "Cède d'abord la communauté à un membre, ou supprime-la.",
-    "too_many_communities": "Tu gères déjà 5 communautés."
+    "too_many_communities": "Tu gères déjà 5 communautés.",
+    "community_call_open": "Tu as déjà un appel de groupe en cours. Termine-le d'abord."
   },
   "library": {
     "add": "Ajouter un jeu",
@@ -630,6 +641,14 @@
     "bans": "Bannis",
     "unban": "Autoriser à revenir",
     "actions": "Actions sur {player}",
-    "lost": "Tu n'as plus accès à cette communauté."
+    "lost": "Tu n'as plus accès à cette communauté.",
+    "calls": "Appels en cours",
+    "noCalls": "Personne n'appelle pour l'instant.",
+    "callGroup": "Appeler le groupe",
+    "sessions": "Sessions à venir",
+    "noSessions": "Rien de prévu.",
+    "activeCalls": "{n} appel en cours | {n} appel en cours | {n} appels en cours",
+    "notify": "Me prévenir des appels et des sessions",
+    "notifyHelp": "Une session que tu as acceptée te prévient toujours."
   }
 }

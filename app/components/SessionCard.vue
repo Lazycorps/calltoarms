@@ -21,7 +21,8 @@ const going = computed(
         session.title
       }}</span>
       <span class="truncate text-sm text-muted">
-        {{ session.host.displayName }}, {{ $t("sessions.goingCount", { n: going }, going) }}
+        {{ session.community?.name ?? session.host.displayName }},
+        {{ $t("sessions.goingCount", { n: going }, going) }}
       </span>
     </span>
   </NuxtLink>

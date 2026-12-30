@@ -2,12 +2,14 @@
 const { t } = useI18n();
 const { state } = useCompose();
 const live = useLiveStore();
+const { items: groups, load: loadGroups } = useCommunities();
 const { busy, run } = useAction();
 
 const message = ref("");
 const slots = ref(0);
 const minutes = ref(60);
-const audience = ref<"all" | "selected" | "owners">("all");
+const audience = ref<"all" | "selected" | "owners" | "community">("all");
+const community = ref<string>();
 const recipientIds = ref<string[]>([]);
 
 const durations = [30, 60, 120, 240].map((value) => ({ value, label: t(`duration.${value}`) }));
@@ -16,10 +18,26 @@ const slotItems = [
   ...[1, 2, 3, 4, 5, 7, 9, 15].map((value) => ({ value, label: String(value) })),
 ];
 const audiences = computed(() => [
-  { value: "all", label: t("call.all") },
-  { value: "selected", label: t("call.selected") },
-  { value: "owners", label: t("call.owners"), description: t("call.ownersHint") },
+  ...(live.friends.length
+    ? [
+        { value: "all", label: t("call.all") },
+        { value: "selected", label: t("call.selected") },
+        { value: "owners", label: t("call.owners"), description: t("call.ownersHint") },
+      ]
+    : []),
+  ...(groups.value.length
+    ? [{ value: "community", label: t("call.community"), description: t("call.communityHint") }]
+    : []),
 ]);
+const incomplete = computed(
+  () =>
+    (audience.value === "selected" && !recipientIds.value.length) ||
+    (audience.value === "community" && !community.value),
+);
+// Une seule communauté : rien à choisir
+watch([audience, groups], () => {
+  if (audience.value === "community") community.value ??= groups.value[0]?.value;
+});
 
 watch(
   () => state.value.open,
@@ -29,7 +47,13 @@ watch(
     slots.value = 0;
     minutes.value = 60;
     recipientIds.value = state.value.friendId ? [state.value.friendId] : [];
-    audience.value = state.value.friendId ? "selected" : "all";
+    community.value = state.value.community ?? undefined;
+    audience.value = state.value.community
+      ? "community"
+      : state.value.friendId
+        ? "selected"
+        : "all";
+    void loadGroups();
   },
 );
 
@@ -46,6 +70,7 @@ async function submit() {
         minutes: minutes.value,
         audience: audience.value,
         recipientIds: recipientIds.value,
+        community: audience.value === "community" ? community.value : null,
       },
     });
     state.value.open = false;
@@ -78,13 +103,21 @@ async function submit() {
             />
           </UFormField>
           <URadioGroup
-            v-if="live.friends.length"
+            v-if="audiences.length"
             v-model="audience"
             :legend="$t('call.audience')"
             :items="audiences"
           />
-          <p v-else class="text-muted">{{ $t("call.noFriendsHint") }}</p>
+          <p v-if="!live.friends.length && audience !== 'community'" class="text-muted">
+            {{ $t("call.noFriendsHint") }}
+          </p>
           <FriendPicker v-if="audience === 'selected'" v-model="recipientIds" />
+          <USelect
+            v-if="audience === 'community'"
+            v-model="community"
+            :items="groups"
+            :aria-label="$t('call.communityPick')"
+          />
         </template>
       </form>
     </template>
@@ -102,7 +135,7 @@ async function submit() {
         icon="i-lucide-chevrons-up"
         :label="$t('call.submit')"
         :loading="busy"
-        :disabled="!state.game || (audience === 'selected' && !recipientIds.length)"
+        :disabled="!state.game || incomplete"
       />
     </template>
   </UModal>

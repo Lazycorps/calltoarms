@@ -2,6 +2,8 @@ import type { NotificationData, NotificationType } from "../types/api";
 
 /** Clé de traduction, sous `notifications.` */
 export function notificationTextKey(type: NotificationType, data: NotificationData): string {
+  if (data.community && (type === "call_received" || type === "session_invite"))
+    return `${type}_group`;
   return type === "call_response" ? `call_response_${data.response ?? "joining"}` : type;
 }
 

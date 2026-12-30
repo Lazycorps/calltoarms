@@ -9,7 +9,9 @@ import { getFriendOwnerIds, getGame } from "./gameService";
 import { notify } from "./notificationService";
 import {
   activeUser,
+  getCommunityLinks,
   getFriendIds,
+  lockCommunityAudience,
   notBlockedWith,
   playerColumns,
   toGameCard,
@@ -27,8 +29,10 @@ export interface CreateCallInput {
   message: string | null;
   slots: number | null;
   minutes: number;
-  audience: "all" | "selected" | "owners";
+  audience: "all" | "selected" | "owners" | "community";
   recipientIds: string[];
+  /** Communauté appelée, avec l'audience `community` */
+  community?: string | null;
 }
 
 export async function createCall(hostId: string, input: CreateCallInput): Promise<string> {
@@ -43,19 +47,28 @@ export async function createCall(hostId: string, input: CreateCallInput): Promis
     recipients = await getFriendOwnerIds(hostId, target.id);
   }
 
-  const callId = await db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     // Sérialise les créations d'un même joueur pour que la limite tienne
     await tx.select({ id: user.id }).from(user).where(eq(user.id, hostId)).for("update");
     const open = await tx
-      .select({ id: call.id })
+      .select({ communityId: call.communityId })
       .from(call)
       .where(and(eq(call.hostId, hostId), eq(call.status, "open"), gt(call.expiresAt, new Date())));
     if (open.length >= MAX_OPEN_CALLS) throw fail(409, "too_many_calls");
+    const group =
+      input.audience === "community"
+        ? await lockCommunityAudience(tx, hostId, input.community ?? "")
+        : null;
+    if (group) {
+      if (open.some((item) => item.communityId)) throw fail(409, "community_call_open");
+      recipients = group.members;
+    }
     const [row] = await tx
       .insert(call)
       .values({
         hostId,
         gameId: target.id,
+        communityId: group?.id,
         message: input.message,
         slots: input.slots,
         shareToken: randomBytes(12).toString("base64url"),
@@ -67,18 +80,21 @@ export async function createCall(hostId: string, input: CreateCallInput): Promis
         .insert(callRecipient)
         .values(recipients.map((userId) => ({ callId: row!.id, userId })));
     }
-    return row!.id;
+    return { callId: row!.id, group };
   });
+  const { callId, group } = created;
 
   await notify({
     userIds: recipients,
     type: "call_received",
     actorId: hostId,
+    communityId: group?.id,
     data: {
       callId,
       gameId: target.id,
       gameName: target.name,
       message: input.message ?? undefined,
+      community: group?.name,
     },
   });
   await publish([hostId, ...recipients], { type: "call", id: callId });
@@ -92,7 +108,7 @@ const effectiveStatus = (row: CallRow) =>
 async function toDTOs(viewerId: string, rows: CallRow[]): Promise<CallDTO[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [hosts, games, recipients, visible] = await Promise.all([
+  const [hosts, games, recipients, visible, links] = await Promise.all([
     db
       .select(playerColumns)
       .from(user)
@@ -124,6 +140,10 @@ async function toDTOs(viewerId: string, rows: CallRow[]): Promise<CallDTO[]> {
       .where(
         and(inArray(callRecipient.callId, ids), notBlockedWith(viewerId, callRecipient.userId)),
       ),
+    getCommunityLinks(
+      viewerId,
+      rows.map((row) => row.communityId),
+    ),
   ]);
   const visibleIds = new Set(visible.map((row) => row.id));
   return rows.map((row) => {
@@ -131,6 +151,7 @@ async function toDTOs(viewerId: string, rows: CallRow[]): Promise<CallDTO[]> {
     const isHost = row.hostId === viewerId;
     return {
       id: row.id,
+      community: links.get(row.communityId) ?? null,
       host: toPlayerCard(hosts.find((host) => host.id === row.hostId)!),
       game: toGameCard(games.find((item) => item.id === row.gameId)!),
       message: row.message,
@@ -143,7 +164,11 @@ async function toDTOs(viewerId: string, rows: CallRow[]): Promise<CallDTO[]> {
       myResponse: all.find((item) => item.player.id === viewerId)?.recipient.response ?? null,
       shareToken: isHost ? row.shareToken : null,
       players: all
-        .filter((item) => visibleIds.has(item.player.id))
+        .filter(
+          (item) =>
+            visibleIds.has(item.player.id) &&
+            (!row.communityId || item.recipient.response !== "pending"),
+        )
         .map((item) => ({ ...toPlayerCard(item.player), response: item.recipient.response })),
     };
   });

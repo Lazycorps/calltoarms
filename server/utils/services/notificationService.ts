@@ -7,6 +7,7 @@ import type {
 } from "../../../shared/types/api";
 import { notificationLink, notificationTextKey } from "../../../shared/utils/notifications";
 import {
+  communityMember,
   mute,
   notification,
   notificationPref,
@@ -24,10 +25,18 @@ interface NotifyInput {
   type: NotificationType;
   actorId?: string;
   data?: NotificationData;
+  /** Communauté à l'origine : ceux qui y ont coupé les notifications ne reçoivent rien */
+  communityId?: string | null;
 }
 
 /** Enregistre les notifications (hors sourdines), les diffuse en direct et prépare les push. */
-export async function notify({ userIds, type, actorId, data = {} }: NotifyInput): Promise<void> {
+export async function notify({
+  userIds,
+  type,
+  actorId,
+  data = {},
+  communityId,
+}: NotifyInput): Promise<void> {
   const targets = [...new Set(userIds)].filter((id) => id !== actorId);
   if (!targets.length) return;
 
@@ -42,6 +51,14 @@ export async function notify({ userIds, type, actorId, data = {} }: NotifyInput)
       .select({ userId: mute.userId })
       .from(mute)
       .where(and(inArray(mute.userId, targets), or(...mutedBy)));
+    for (const row of rows) silenced.add(row.userId);
+  }
+
+  if (communityId) {
+    const rows = await db
+      .select({ userId: communityMember.userId })
+      .from(communityMember)
+      .where(and(eq(communityMember.communityId, communityId), eq(communityMember.notify, "none")));
     for (const row of rows) silenced.add(row.userId);
   }
 
@@ -116,6 +133,7 @@ function renderText(type: NotificationType, data: NotificationData, actor: strin
     actor,
     game: data.gameName ?? "",
     title: data.title ?? "",
+    community: data.community ?? "",
   };
   return (template ?? type).replaceAll(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }

@@ -24,6 +24,14 @@ test("communauté privée : créer, rejoindre par le lien, exclure en direct", a
     await ivan.getByRole("button", { name: "Rejoindre" }).click();
     await expect(ivan).toHaveURL(/\/communities\/escouade-du-soir$/);
     await expect(hana.getByRole("link", { name: /@ivan/ })).toBeVisible();
+
+    // Appel de groupe, sans être amis
+    await hana.getByRole("button", { name: "Appeler le groupe" }).click();
+    await hana.getByRole("button", { name: "Lancer l'appel" }).click();
+    await expect(hana.getByText("Ton appel à « Escouade du soir »")).toBeVisible();
+    await ivan.getByRole("button", { name: "J'arrive" }).click();
+    await expect(hana.getByText("1 vient")).toBeVisible();
+    await hana.goBack();
     if (process.env.SHOTS) {
       await hana.screenshot({ path: `${process.env.SHOTS}/desk.png`, fullPage: true });
       await ivan.setViewportSize({ width: 390, height: 844 });

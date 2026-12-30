@@ -43,6 +43,8 @@ export interface NotificationData {
   startsAt?: string;
   /** Lien d'invitation d'une communauté */
   communityToken?: string;
+  /** Nom de la communauté, pour un appel ou une session de groupe */
+  community?: string;
 }
 
 /** Signal envoyé au client, qui recharge la partie concernée */
@@ -96,8 +98,15 @@ export interface FriendDTO extends PlayerCard {
 
 export type CallResponse = "pending" | "joining" | "soon" | "declined";
 
+/** Communauté d'un appel ou d'une session, montrée à ses seuls membres */
+export interface CommunityLink {
+  slug: string;
+  name: string;
+}
+
 export interface CallDTO {
   id: string;
+  community: CommunityLink | null;
   host: PlayerCard;
   game: GameCard;
   message: string | null;
@@ -110,6 +119,7 @@ export interface CallDTO {
   myResponse: CallResponse | null;
   /** Réservé à l'hôte */
   shareToken: string | null;
+  /** Dans un appel de groupe, seulement ceux qui ont répondu */
   players: (PlayerCard & { response: CallResponse })[];
 }
 
@@ -117,6 +127,7 @@ export type Vote = "yes" | "maybe" | "no";
 
 export interface SessionDTO {
   id: string;
+  community: CommunityLink | null;
   title: string;
   description: string | null;
   host: PlayerCard;

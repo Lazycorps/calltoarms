@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type {
+  CommunityLink,
   CommunityPerson,
   GameCard,
   PlayerCard,
@@ -27,7 +28,7 @@ import {
   presence,
   user,
 } from "../../database/schema";
-import { db } from "../drizzle";
+import { type Tx, db } from "../drizzle";
 import { fail } from "../errors";
 import { publish } from "../realtime";
 
@@ -257,6 +258,56 @@ export async function findCommunity(viewerId: string, slug: string) {
     throw fail(404, "community_not_found");
   }
   return row;
+}
+
+/**
+ * Membres à qui `viewerId` peut adresser un appel ou une session. Verrouille la communauté : un
+ * départ ou une arrivée simultanés passent avant ou après, jamais entre les deux.
+ */
+export async function lockCommunityAudience(tx: Tx, viewerId: string, slug: string) {
+  const [row] = await tx
+    .select({ id: community.id, name: community.name })
+    .from(community)
+    .where(and(eq(community.slug, slug), isNull(community.suspendedAt)))
+    .for("update");
+  const members = row
+    ? await tx
+        .select({ id: user.id })
+        .from(communityMember)
+        .innerJoin(user, eq(user.id, communityMember.userId))
+        .where(
+          and(
+            eq(communityMember.communityId, row.id),
+            activeUser,
+            notBlockedWith(viewerId, user.id),
+          ),
+        )
+    : [];
+  if (!row || !members.some((member) => member.id === viewerId)) {
+    throw fail(404, "community_not_found");
+  }
+  return { ...row, members: members.map((member) => member.id).filter((id) => id !== viewerId) };
+}
+
+/** Nom des communautés dont `viewerId` est membre : un invité par lien ne le voit pas */
+export async function getCommunityLinks(
+  viewerId: string,
+  ids: (string | null)[],
+): Promise<Map<string | null, CommunityLink>> {
+  const known = ids.filter((id) => id !== null);
+  if (!known.length) return new Map();
+  const rows = await db
+    .select({ id: community.id, slug: community.slug, name: community.name })
+    .from(community)
+    .innerJoin(communityMember, eq(communityMember.communityId, community.id))
+    .where(
+      and(
+        inArray(community.id, known),
+        eq(communityMember.userId, viewerId),
+        isNull(community.suspendedAt),
+      ),
+    );
+  return new Map(rows.map(({ id, ...link }) => [id, link]));
 }
 
 /** Membres que `viewerId`, lui-même membre, peut voir ; l'appartenance est vérifiée par l'appelant */

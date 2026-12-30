@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
-import type { SessionDTO, Vote } from "../../../shared/types/api";
+import type { NotificationData, SessionDTO, Vote } from "../../../shared/types/api";
 import {
   game,
   session,
@@ -16,7 +16,9 @@ import { getGame } from "./gameService";
 import { notify } from "./notificationService";
 import {
   activeUser,
+  getCommunityLinks,
   getFriendIds,
+  lockCommunityAudience,
   notBlockedWith,
   playerColumns,
   toGameCard,
@@ -35,6 +37,8 @@ export interface CreateSessionInput {
   /** Une seule date : session confirmée d'emblée ; plusieurs : sondage */
   slots: Date[];
   inviteeIds: string[];
+  /** Session de groupe : tous les membres de la communauté sont invités */
+  community?: string | null;
 }
 
 export async function createSession(hostId: string, input: CreateSessionInput): Promise<string> {
@@ -44,16 +48,19 @@ export async function createSession(hostId: string, input: CreateSessionInput): 
   );
   if (!slots.length || slots[0]!.getTime() <= Date.now()) throw fail(400, "slot_in_past");
   const wanted = new Set(input.inviteeIds);
-  const invitees = (await getFriendIds(hostId)).filter((id) => wanted.has(id));
+  let invitees = (await getFriendIds(hostId)).filter((id) => wanted.has(id));
   const confirmed = slots.length === 1;
   const title = input.title || target.name;
 
-  const sessionId = await db.transaction(async (tx) => {
+  const { sessionId, group } = await db.transaction(async (tx) => {
+    const group = input.community ? await lockCommunityAudience(tx, hostId, input.community) : null;
+    if (group) invitees = [...new Set([...invitees, ...group.members])];
     const [row] = await tx
       .insert(session)
       .values({
         hostId,
         gameId: target.id,
+        communityId: group?.id,
         title,
         description: input.description,
         durationMinutes: input.durationMinutes,
@@ -77,19 +84,21 @@ export async function createSession(hostId: string, input: CreateSessionInput): 
     await tx
       .insert(sessionVote)
       .values(created.map((slot) => ({ slotId: slot.id, userId: hostId, vote: "yes" as const })));
-    return id;
+    return { sessionId: id, group };
   });
 
   await notify({
     userIds: invitees,
     type: "session_invite",
     actorId: hostId,
+    communityId: group?.id,
     data: {
       sessionId,
       gameId: target.id,
       gameName: target.name,
       title,
       startsAt: confirmed ? slots[0]!.toISOString() : undefined,
+      community: group?.name,
     },
   });
   await publish([hostId, ...invitees], { type: "session", id: sessionId });
@@ -107,7 +116,7 @@ const participates = (userId: string) =>
 async function toDTOs(viewerId: string, rows: SessionRow[]): Promise<SessionDTO[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [hosts, games, participants, slots] = await Promise.all([
+  const [hosts, games, participants, slots, links] = await Promise.all([
     db
       .select(playerColumns)
       .from(user)
@@ -142,6 +151,10 @@ async function toDTOs(viewerId: string, rows: SessionRow[]): Promise<SessionDTO[
       .from(sessionSlot)
       .where(inArray(sessionSlot.sessionId, ids))
       .orderBy(sessionSlot.startsAt),
+    getCommunityLinks(
+      viewerId,
+      rows.map((row) => row.communityId),
+    ),
   ]);
   const votes = slots.length
     ? await db
@@ -158,6 +171,7 @@ async function toDTOs(viewerId: string, rows: SessionRow[]): Promise<SessionDTO[
     const people = participants.filter((item) => item.participant.sessionId === row.id);
     return {
       id: row.id,
+      community: links.get(row.communityId) ?? null,
       title: row.title,
       description: row.description,
       host: toPlayerCard(hosts.find((host) => host.id === row.hostId)!),
@@ -168,10 +182,10 @@ async function toDTOs(viewerId: string, rows: SessionRow[]): Promise<SessionDTO[
       startsAt: row.startsAt?.toISOString() ?? null,
       isHost: row.hostId === viewerId,
       myStatus: people.find((item) => item.player.id === viewerId)?.participant.status ?? "invited",
-      participants: people.map((item) => ({
-        ...toPlayerCard(item.player),
-        status: item.participant.status,
-      })),
+      // Dans un groupe, la liste ne garde que ceux qui ont répondu
+      participants: people
+        .filter((item) => !row.communityId || item.participant.status !== "invited")
+        .map((item) => ({ ...toPlayerCard(item.player), status: item.participant.status })),
       slots: slots
         .filter((slot) => slot.sessionId === row.id)
         .map((slot) => {
@@ -250,6 +264,25 @@ async function participantIds(sessionId: string, statuses?: ("invited" | "going"
   return rows.map((row) => row.userId);
 }
 
+/** Ceux qui viennent sont toujours prévenus ; les autres, selon leur réglage pour la communauté */
+async function notifyParticipants(
+  row: SessionRow,
+  type: "session_confirmed" | "session_cancelled",
+  data: NotificationData = {},
+): Promise<void> {
+  const common = {
+    type,
+    actorId: row.hostId,
+    data: { sessionId: row.id, title: row.title, ...data },
+  };
+  await notify({ ...common, userIds: await participantIds(row.id, ["going"]) });
+  await notify({
+    ...common,
+    userIds: await participantIds(row.id, ["invited"]),
+    communityId: row.communityId,
+  });
+}
+
 const refresh = async (sessionId: string) =>
   await publish(await participantIds(sessionId), { type: "session", id: sessionId });
 
@@ -322,12 +355,7 @@ export async function confirmSlot(
     }
     return { ...current, startsAt: slot.startsAt };
   });
-  await notify({
-    userIds: await participantIds(sessionId, ["invited", "going"]),
-    type: "session_confirmed",
-    actorId: hostId,
-    data: { sessionId, title: row.title, startsAt: row.startsAt.toISOString() },
-  });
+  await notifyParticipants(row, "session_confirmed", { startsAt: row.startsAt.toISOString() });
   await refresh(sessionId);
 }
 
@@ -373,12 +401,7 @@ export async function cancelSession(hostId: string, sessionId: string): Promise<
       .where(eq(session.id, sessionId));
     return current;
   });
-  await notify({
-    userIds: await participantIds(sessionId, ["invited", "going"]),
-    type: "session_cancelled",
-    actorId: hostId,
-    data: { sessionId, title: row.title },
-  });
+  await notifyParticipants(row, "session_cancelled");
   await refresh(sessionId);
 }
 

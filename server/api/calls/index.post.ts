@@ -8,8 +8,9 @@ const schema = z.strictObject({
   message: optionalText(280),
   slots: z.int().min(1).max(99).nullable(),
   minutes: z.int().min(15).max(720),
-  audience: z.enum(["all", "selected", "owners"]),
+  audience: z.enum(["all", "selected", "owners", "community"]),
   recipientIds: z.array(z.uuid()).max(500).default([]),
+  community: z.string().max(80).nullish(),
 });
 
 export default defineApi(async ({ user, body }) => ({

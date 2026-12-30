@@ -2,9 +2,14 @@
 import type { GameCard } from "#shared/types/api";
 import { utcToZoned, zonedToUtc } from "#shared/utils/time";
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ initialGame?: GameCard | null; inviteeIds?: string[] }>();
+const props = defineProps<{
+  initialGame?: GameCard | null;
+  inviteeIds?: string[];
+  initialCommunity?: string;
+}>();
 const { t } = useI18n();
 const live = useLiveStore();
+const { items: groups, load: loadGroups } = useCommunities();
 const { timeZone } = useFormat();
 const { busy, run } = useAction();
 
@@ -15,6 +20,13 @@ const dates = ref<string[]>([]);
 const length = ref(120);
 const max = ref(0);
 const invitees = ref<string[]>([]);
+/** Vide : seulement des amis */
+const FRIENDS = "-";
+const community = ref(FRIENDS);
+const audiences = computed(() => [
+  { value: FRIENDS, label: t("sessions.friendsOnly") },
+  ...groups.value,
+]);
 const MAX_DATES = 8;
 
 const lengths = [60, 90, 120, 180, 240].map((value) => ({ value, label: t(`duration.${value}`) }));
@@ -46,6 +58,8 @@ watch(
     length.value = 120;
     max.value = 0;
     invitees.value = [...(props.inviteeIds ?? [])];
+    community.value = props.initialCommunity ?? FRIENDS;
+    void loadGroups();
   },
   { immediate: true },
 );
@@ -65,7 +79,8 @@ async function submit() {
         slots: dates.value
           .filter(Boolean)
           .map((date) => zonedToUtc(date, timeZone.value).toISOString()),
-        inviteeIds: invitees.value,
+        inviteeIds: community.value === FRIENDS ? invitees.value : [],
+        community: community.value === FRIENDS ? null : community.value,
       },
     });
     open.value = false;
@@ -130,7 +145,10 @@ async function submit() {
           <UFormField :label="$t('sessions.description')" :hint="$t('common.optional')">
             <UTextarea v-model="description" class="w-full" maxlength="1000" :rows="3" />
           </UFormField>
-          <fieldset v-if="live.friends.length">
+          <UFormField v-if="groups.length" :label="$t('sessions.inviteWho')">
+            <USelect v-model="community" :items="audiences" class="w-full" />
+          </UFormField>
+          <fieldset v-if="live.friends.length && community === FRIENDS">
             <legend class="mb-2 text-sm font-medium">{{ $t("sessions.invite") }}</legend>
             <FriendPicker v-model="invitees" />
           </fieldset>

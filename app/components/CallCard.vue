@@ -26,7 +26,7 @@ const answer = (response: string) =>
           }}</NuxtLink>
         </h3>
         <p class="text-muted">
-          {{ call.isHost ? $t("call.yours") : $t("call.by", { name: call.host.displayName }) }}
+          <CallOrigin :call="call" />
         </p>
       </div>
       <p v-if="call.message" class="break-words">{{ call.message }}</p>

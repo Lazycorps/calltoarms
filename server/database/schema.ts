@@ -400,6 +400,8 @@ export const call = calltoarms.table(
     id: uuid().primaryKey().defaultRandom(),
     hostId: userRef(),
     gameId: gameRef(),
+    /** Appel de groupe ; null : entre amis */
+    communityId: uuid().references(() => community.id, { onDelete: "set null" }),
     message: text(),
     /** Places à pourvoir en plus de l'hôte ; null : illimité */
     slots: integer(),
@@ -410,7 +412,11 @@ export const call = calltoarms.table(
     expiresAt: at().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("call_host").on(t.hostId), index("call_open").on(t.status, t.expiresAt)],
+  (t) => [
+    index("call_host").on(t.hostId),
+    index("call_open").on(t.status, t.expiresAt),
+    index("call_community").on(t.communityId),
+  ],
 );
 
 export const callRecipient = calltoarms.table(
@@ -436,6 +442,8 @@ export const session = calltoarms.table(
     id: uuid().primaryKey().defaultRandom(),
     hostId: userRef(),
     gameId: gameRef(),
+    /** Session de groupe ; null : entre amis */
+    communityId: uuid().references(() => community.id, { onDelete: "set null" }),
     title: text().notNull(),
     description: text(),
     durationMinutes: integer().default(120).notNull(),
@@ -450,7 +458,11 @@ export const session = calltoarms.table(
     createdAt: createdAt(),
     updatedAt: createdAt(),
   },
-  (t) => [index("session_host").on(t.hostId), index("session_starts").on(t.status, t.startsAt)],
+  (t) => [
+    index("session_host").on(t.hostId),
+    index("session_starts").on(t.status, t.startsAt),
+    index("session_community").on(t.communityId),
+  ],
 );
 
 const sessionRef = () =>

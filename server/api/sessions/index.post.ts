@@ -11,6 +11,7 @@ const schema = z.strictObject({
   maxPlayers: z.int().min(2).max(100).nullable(),
   slots: z.array(z.coerce.date()).min(1).max(8),
   inviteeIds: z.array(z.uuid()).max(100),
+  community: z.string().max(80).nullish(),
 });
 
 export default defineApi(async ({ user, body }) => ({

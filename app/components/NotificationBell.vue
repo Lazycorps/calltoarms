@@ -16,6 +16,7 @@ const text = (item: NotificationDTO) =>
     actor: item.actor?.displayName ?? "",
     game: item.data.gameName ?? "",
     title: item.data.title ?? "",
+    community: item.data.community ?? "",
   });
 </script>
 
