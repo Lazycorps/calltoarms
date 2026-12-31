@@ -15,6 +15,8 @@ export interface HomeTile {
   game: GameCard | null;
   faces: PlayerCard[];
   call?: CallDTO;
+  /** Idée de jeu, sans rien en cours ni de prévu : masquée sur mobile, sauf en première place */
+  secondary?: boolean;
   action?: { label: string; icon: string; to?: string; run?: () => void };
 }
 /** Une grande tuile, puis des colonnes de deux : 5, 7 ou 9 selon la largeur de l'écran */
@@ -150,6 +152,7 @@ export function useHomeTiles(
       const when = civilDay(day, true).toLowerCase();
       add({
         key: `recent-${game.id}`,
+        secondary: true,
         title: game.name,
         line:
           players.length === 1 && minutes
@@ -168,6 +171,7 @@ export function useHomeTiles(
     if (last) {
       add({
         key: "last",
+        secondary: true,
         title: last.game.name,
         line: t("home.tile.last", { date: ago(last.at) }),
         game: last.game,
@@ -179,6 +183,7 @@ export function useHomeTiles(
       if (!community.game) continue;
       add({
         key: `community-${community.slug}`,
+        secondary: true,
         title: community.game.name,
         line: t("home.tile.community", { name: community.name }),
         game: community.game,
@@ -192,6 +197,7 @@ export function useHomeTiles(
     for (const game of trends.value) {
       add({
         key: `trend-${game.id}`,
+        secondary: true,
         title: game.name,
         line: game.friendsOwning
           ? t("home.tile.trendOwned", { n: game.friendsOwning }, game.friendsOwning)

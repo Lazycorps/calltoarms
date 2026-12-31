@@ -38,7 +38,7 @@ useHead({ title: "Calltoarms" });
           v-for="index in 5"
           :key="index"
           class="min-h-44"
-          :class="{ 'md:row-span-2': index === 1 }"
+          :class="index === 1 ? 'md:row-span-2' : 'max-md:hidden'"
         />
       </div>
       <div
@@ -52,7 +52,9 @@ useHead({ title: "Calltoarms" });
           :tile="tile"
           :big="index === 0"
           :class="[
-            { 'sm:col-span-2 lg:col-span-1 lg:row-span-2': index === 0 },
+            index === 0
+              ? 'sm:col-span-2 lg:col-span-1 lg:row-span-2'
+              : { 'max-md:hidden': tile.secondary },
             visibility(index, tiles.length),
           ]"
         />
@@ -61,15 +63,17 @@ useHead({ title: "Calltoarms" });
         <p class="text-muted">{{ $t("home.noCalls") }}</p>
         <UButton size="lg" icon="i-lucide-chevrons-up" :label="$t('call.new')" @click="start()" />
       </div>
-      <!-- Sous xl, les deux colonnes se défont : amis, sessions, semaine, puis nouvelles -->
+      <!-- Sous xl, les deux colonnes se défont : amis, sessions, semaine, puis nouvelles.
+           Sur mobile, les amis ont leur onglet et leurs parties sont dans les nouvelles -->
       <div class="max-xl:contents xl:row-span-2 xl:grid xl:grid-cols-1 xl:content-start xl:gap-10">
-        <HomeFriends />
+        <HomeFriends class="max-md:hidden" />
         <HomeFeed v-if="activity" class="max-xl:order-last" :activity="activity" />
       </div>
       <div class="grid grid-cols-1 content-start gap-10">
         <HomeCalendar />
         <FriendsWeek
           v-if="activity?.friends.length"
+          class="max-md:hidden"
           :days="activity.days"
           :friends="activity.friends"
         />
