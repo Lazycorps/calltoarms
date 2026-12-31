@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { GameCard } from "#shared/types/api";
-defineProps<{ game: GameCard; detail?: string; query?: Record<string, string> }>();
+defineProps<{
+  game: GameCard;
+  query?: Record<string, string>;
+}>();
 const { start } = useCompose();
 </script>
 
@@ -11,8 +14,10 @@ const { start } = useCompose();
       class="block rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
     >
       <GameCover :name="game.name" :cover-url="game.coverUrl" />
-      <h3 class="mt-2 line-clamp-2 leading-tight font-semibold">{{ game.name }}</h3>
-      <p v-if="detail" class="text-sm text-muted">{{ detail }}</p>
+      <!-- Une seule ligne, pour aligner ce qui suit d'une carte à l'autre -->
+      <h3 class="mt-2 truncate leading-tight font-semibold" :title="game.name">
+        {{ game.name }}
+      </h3>
       <slot />
     </NuxtLink>
     <slot name="action" />

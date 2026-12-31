@@ -19,10 +19,12 @@ watch(
     />
     <span
       v-else
-      class="hidden size-full place-items-center p-1.5 text-center font-display text-sm leading-tight font-semibold text-muted @[3.25rem]:grid"
+      class="grid size-full place-items-center p-1.5 text-center font-display leading-tight font-semibold text-white"
+      :style="{ backgroundColor: tintOf(name) }"
       aria-hidden="true"
     >
-      <span class="line-clamp-4">{{ name }}</span>
+      <span class="text-sm @[3.25rem]:hidden">{{ initialsOf(name) }}</span>
+      <span class="line-clamp-4 hidden text-sm @[3.25rem]:block @[7rem]:text-xl">{{ name }}</span>
     </span>
   </span>
 </template>

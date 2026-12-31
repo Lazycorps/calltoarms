@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { LibraryEntry } from "#shared/types/api";
 /** Marque un de ses jeux comme terminé, ou retire la marque */
-const props = defineProps<{ game: LibraryEntry; compact?: boolean }>();
+const props = defineProps<{ game: LibraryEntry; compact?: boolean; size?: "md" | "lg" }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useI18n();
 const { busy, run } = useAction();
@@ -19,7 +19,7 @@ const toggle = () =>
 
 <template>
   <UButton
-    :size="compact ? 'sm' : 'md'"
+    :size="compact ? 'sm' : (size ?? 'md')"
     :square="compact"
     :icon="done ? 'i-lucide-check' : 'i-lucide-flag'"
     :color="done ? 'secondary' : 'neutral'"

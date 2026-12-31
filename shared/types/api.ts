@@ -112,6 +112,15 @@ export interface PresenceDTO {
   expiresAt: string;
 }
 
+/** Page d'un joueur ; ses jeux se lisent à part, s'il les montre */
+export interface PlayerProfileDTO extends PlayerCard {
+  bio: string | null;
+  memberSince: string;
+  relation: Relation;
+  presence: PresenceDTO | null;
+  seesLibrary: boolean;
+}
+
 export interface FriendDTO extends PlayerCard {
   presence: PresenceDTO | null;
   muted: boolean;
@@ -161,6 +170,7 @@ export interface SessionDTO {
   myStatus: "invited" | "going" | "declined";
   participants: (PlayerCard & { status: "invited" | "going" | "declined" })[];
   slots: { id: string; startsAt: string; myVote: Vote | null; votes: Record<Vote, number> }[];
+  createdAt: string;
 }
 
 export interface NotificationDTO {
@@ -218,6 +228,27 @@ export interface LibraryEntry extends GameCard {
   achievements: AchievementProgress | null;
 }
 
+/** Ami qui a un jeu et montre sa bibliothèque */
+export interface GameFriendDTO extends PlayerCard {
+  playtimeMinutes: number;
+  achievements: AchievementProgress | null;
+}
+
+/** Ce qui concerne le joueur connecté sur la fiche d'un jeu */
+export interface MyGameDTO extends GameChoice {
+  muted: boolean;
+  friends: GameFriendDTO[];
+  mine: LibraryEntry | null;
+  /** Ses derniers jours sur ce jeu */
+  journal: JournalEntry[];
+}
+
+export interface GameAchievementsDTO {
+  /** Ami à qui se comparer */
+  friend: PlayerCard | null;
+  sets: AchievementSetDTO[];
+}
+
 /** Succès vu par un joueur ; `secret` : textes masqués tant qu'il ne l'a pas obtenu */
 export interface AchievementDTO {
   key: string;
@@ -231,6 +262,8 @@ export interface AchievementDTO {
   unlockedAt: string | null;
   /** Seulement en comparaison avec un ami */
   friendUnlocked?: boolean;
+  /** Amis qui l'ont obtenu (identifiants) */
+  friends: string[];
 }
 
 export interface AchievementSetDTO {
@@ -265,11 +298,6 @@ export interface LibraryStats extends LibraryTotals {
   platforms: { platform: Platform; games: number; playtimeMinutes: number }[];
   recent: AchievementHighlight[];
   rarest: AchievementHighlight[];
-}
-
-/** Aperçu d'une bibliothèque, sur le profil */
-export interface LibrarySummary extends LibraryTotals {
-  lastPlayed: LibraryEntry[];
 }
 
 export interface PlayDay {
@@ -323,6 +351,57 @@ export interface CompareDTO {
   mine: LibraryTotals;
   theirs: LibraryTotals;
   games: { game: GameCard; mine: CompareSide; theirs: CompareSide }[];
+}
+
+/** Semaine d'un ami : ses jeux de chaque jour, dans l'ordre de `HomeActivityDTO.days` */
+export interface FriendWeekDTO {
+  player: PlayerCard;
+  /** 0 : temps inconnu */
+  minutes: number;
+  unlocked: number;
+  finished: GameCard[];
+  days: GameCard[][];
+}
+
+/** Ce qu'un ami a fait sur un jeu cette semaine */
+export interface FriendPlayDTO {
+  player: PlayerCard;
+  game: GameCard;
+  /** Dernier jour où il y a joué */
+  day: string;
+  minutes: number;
+  unlocked: number;
+  /** Nom du succès s'il n'y en a qu'un ; un succès secret n'est jamais nommé */
+  achievement: string | null;
+  finished: boolean;
+  /** Son propre temps sur ce jeu ; null s'il ne l'a pas */
+  mine: number | null;
+}
+
+/** Nouveaux membres d'une communauté */
+export interface ArrivalsDTO {
+  community: CommunityLink;
+  game: GameCard | null;
+  players: PlayerCard[];
+  at: string;
+}
+
+/** Membres d'une communauté en jeu en ce moment, parmi ceux qui le montrent */
+export interface CommunityPlayersDTO {
+  community: CommunityLink;
+  game: GameCard;
+  players: PlayerCard[];
+}
+
+export interface HomeActivityDTO {
+  /** Les sept derniers jours, aujourd'hui en dernier */
+  days: string[];
+  friends: FriendWeekDTO[];
+  plays: FriendPlayDTO[];
+  /** Dernier jeu lancé par le joueur */
+  last: { game: GameCard; at: string } | null;
+  arrivals: ArrivalsDTO[];
+  playing: CommunityPlayersDTO[];
 }
 
 /** Liaison PlayStation commencée : code à placer dans « À propos » */

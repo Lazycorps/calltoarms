@@ -42,6 +42,8 @@
   --color-night-800: #202b2f;
   --color-night-900: #151e21;
   --color-night-950: #0d1417;
+  /* Barre de gauche */
+  --color-night-975: #090f11;
 }
 
 :root {
@@ -58,12 +60,14 @@
   --ui-text-muted: var(--ui-color-neutral-300);
 }
 
-h1,
-h2,
-h3 {
-  font-family: var(--font-display);
-  letter-spacing: 0.005em;
-  text-wrap: balance;
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: 0.005em;
+    text-wrap: balance;
+  }
 }
 
 @utility cover-grid {

@@ -18,7 +18,7 @@ test("deux amis jouent ensemble, puis l'un bloque l'autre", async ({ browser }) 
     await alice.getByRole("searchbox").fill("bob");
     await alice.getByRole("button", { name: "Ajouter", exact: true }).click();
     // Sans recharger la page de Bob : la demande arrive en direct
-    await bob.getByRole("link", { name: "Amis" }).first().click();
+    await bob.getByRole("link", { name: "1 demande d'ami" }).click();
     await bob.getByRole("button", { name: "Accepter" }).click();
     await expect(alice.getByRole("button", { name: "Appeler" })).toBeVisible();
   });
@@ -34,6 +34,10 @@ test("deux amis jouent ensemble, puis l'un bloque l'autre", async ({ browser }) 
   await test.step("appel et réponse en direct", async () => {
     await alice.getByRole("button", { name: "Lancer un appel" }).first().click();
     await pickGame(alice, "hell", "Helldivers 2");
+    // Un appel peut devenir une session, et l'inverse, sans rien ressaisir
+    await alice.getByRole("tab", { name: "Plus tard" }).click();
+    await expect(alice.getByText("Choisis au moins un jour.")).toBeVisible();
+    await alice.getByRole("tab", { name: "Maintenant" }).click();
     await alice.getByRole("button", { name: "Lancer l'appel" }).click();
     await expect(alice).toHaveURL(/\/calls\//);
     await bob.goto("/home");
@@ -41,12 +45,23 @@ test("deux amis jouent ensemble, puis l'un bloque l'autre", async ({ browser }) 
     await expect(alice.getByText("1 vient")).toBeVisible();
   });
 
+  await test.step("l'accueil d'Alice montre ce que fait Bob", async () => {
+    await alice.goto("/home");
+    await expect(alice.getByRole("article").first()).toContainText("Helldivers 2");
+    await expect(alice.getByText(/^Helldivers 2, depuis/)).toBeVisible();
+  });
+
   await test.step("session avec vote", async () => {
     await alice.goto("/sessions");
     await alice.getByRole("button", { name: "Planifier une session" }).click();
     await pickGame(alice, "deep rock", "Deep Rock Galactic");
-    await alice.getByRole("button", { name: "Ajouter une date" }).click();
-    await alice.getByRole("dialog").getByRole("button", { name: "Bob" }).click();
+    const dialog = alice.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Créer la session" })).toBeDisabled();
+    // Demain et après-demain, à 21 h : le vote s'ouvre
+    const days = dialog.getByRole("button", { name: /^\S+ \d+\S* \S+$/ });
+    await days.nth(1).click();
+    await days.nth(2).click();
+    await dialog.getByRole("button", { name: "Bob" }).click();
     await alice.getByRole("button", { name: "Envoyer les invitations" }).click();
     await expect(alice).toHaveURL(/\/sessions\/.+/);
     await bob.goto(new URL(alice.url()).pathname);

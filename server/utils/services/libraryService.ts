@@ -2,26 +2,39 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import {
   type AchievementHighlight,
   type CompareDTO,
+  type GameFriendDTO,
   type LibraryEntry,
   type LibraryHubDTO,
   type LibraryStats,
-  type LibrarySummary,
   type LibraryTotals,
   type Platform,
   hasAllAchievements,
 } from "../../../shared/types/api";
 import { dayIn } from "../../../shared/utils/time";
-import { finishedGame, game, platformAccount, playtimeDay, userGame } from "../../database/schema";
+import {
+  finishedGame,
+  game,
+  platformAccount,
+  playtimeDay,
+  user,
+  userGame,
+} from "../../database/schema";
 import { db } from "../drizzle";
 import { fail } from "../errors";
-import { getHighlights, getLastUnlocks, getProgressByGame } from "./achievementService";
-import { forgetFinished, getGame } from "./gameService";
+import {
+  getHighlights,
+  getLastUnlocks,
+  getProgressByGame,
+  getProgressByPlayer,
+} from "./achievementService";
+import { forgetFinished, getFriendOwnerIds, getGame } from "./gameService";
 import { type Owner, getPlayDays } from "./journalService";
 import {
   announceLibrary,
   findLibraryOwner,
   getFriendsPresence,
   getOwnPresence,
+  playerColumns,
   toGameCard,
   toPlayerCard,
 } from "./visibilityService";
@@ -94,21 +107,6 @@ export async function listHighlights(
   }));
 }
 
-const byLastPlayed = (a: LibraryEntry, b: LibraryEntry) =>
-  (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? "");
-
-/** Aperçu pour le profil ; l'accès est vérifié par l'appelant */
-export async function getLibrarySummary(userId: string): Promise<LibrarySummary> {
-  const library = await getLibrary(userId);
-  return {
-    ...totals(library),
-    lastPlayed: library
-      .filter((entry) => entry.lastPlayedAt)
-      .sort(byLastPlayed)
-      .slice(0, 6),
-  };
-}
-
 /**
  * Temps joué en deux semaines. Steam donne ce chiffre ; ailleurs, il vient de l'historique, qui ne
  * commence qu'à la liaison du compte : `recentSince` le dit, plutôt que d'annoncer un faux total.
@@ -177,6 +175,31 @@ export async function getLibraryHub(viewerId: string, username: string): Promise
     ...recent,
     days,
   };
+}
+
+/** Amis qui ont un jeu et montrent leur bibliothèque, les plus assidus d'abord */
+export async function getGameFriends(viewerId: string, gameId: number): Promise<GameFriendDTO[]> {
+  const ids = await getFriendOwnerIds(viewerId, gameId);
+  if (!ids.length) return [];
+  const [rows, progress] = await Promise.all([
+    db
+      .select({
+        player: playerColumns,
+        playtimeMinutes: sql<number>`sum(${userGame.playtimeMinutes})::int`,
+      })
+      .from(userGame)
+      .innerJoin(user, eq(user.id, userGame.userId))
+      .where(and(eq(userGame.gameId, gameId), inArray(userGame.userId, ids)))
+      .groupBy(user.id),
+    getProgressByPlayer(ids, gameId),
+  ]);
+  return rows
+    .map(({ player, playtimeMinutes }) => ({
+      ...toPlayerCard(player),
+      playtimeMinutes,
+      achievements: progress.get(player.id) ?? null,
+    }))
+    .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes);
 }
 
 /** Chiffres d'un profil, tirés de sa bibliothèque ; l'accès est vérifié par l'appelant */

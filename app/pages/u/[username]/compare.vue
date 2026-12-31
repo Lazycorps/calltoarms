@@ -41,7 +41,7 @@ useHead({ title: () => `${t("compare.title")} - Calltoarms` });
   <div class="grid gap-8 pb-8">
     <UButton
       class="justify-self-start"
-      :to="`/u/${username}/library`"
+      :to="`/u/${username}`"
       color="neutral"
       variant="link"
       icon="i-lucide-arrow-left"

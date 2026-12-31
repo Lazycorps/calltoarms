@@ -39,12 +39,13 @@ export async function getPlayDays(owner: Owner, length: number): Promise<PlayDay
 
 /**
  * Progression d'un joueur, jour par jour : temps joué et succès obtenus, par jeu. Les jours sont ceux
- * de son fuseau. L'accès est vérifié par l'appelant (`findLibraryOwner`).
+ * de son fuseau. `gameId` : un seul jeu. L'accès est vérifié par l'appelant (`findLibraryOwner`).
  */
 export async function getJournal(
   owner: Owner,
   isSelf: boolean,
   before: string | null,
+  gameId?: number,
 ): Promise<JournalPage> {
   // En sous-requête : le fuseau est un paramètre, qui ne doit apparaître qu'une fois
   const unlocks = db
@@ -57,7 +58,14 @@ export async function getJournal(
       ),
     })
     .from(userAchievement)
-    .where(and(eq(userAchievement.userId, owner.id), isNotNull(userAchievement.unlockedAt)))
+    .innerJoin(achievementSet, eq(achievementSet.id, userAchievement.setId))
+    .where(
+      and(
+        eq(userAchievement.userId, owner.id),
+        isNotNull(userAchievement.unlockedAt),
+        gameId ? eq(achievementSet.gameId, gameId) : undefined,
+      ),
+    )
     .as("unlocks");
   const finishes = db
     .select({
@@ -67,8 +75,14 @@ export async function getJournal(
       ),
     })
     .from(finishedGame)
-    .where(eq(finishedGame.userId, owner.id))
+    .where(
+      and(eq(finishedGame.userId, owner.id), gameId ? eq(finishedGame.gameId, gameId) : undefined),
+    )
     .as("finishes");
+  const ownPlay = and(
+    eq(playtimeDay.userId, owner.id),
+    gameId ? eq(playtimeDay.gameId, gameId) : undefined,
+  );
   const older = before ?? "9999-12-31";
   const [unlockDays, playDays, finishDays] = await Promise.all([
     db
@@ -80,7 +94,7 @@ export async function getJournal(
     db
       .selectDistinct({ day: playtimeDay.day })
       .from(playtimeDay)
-      .where(and(eq(playtimeDay.userId, owner.id), lt(playtimeDay.day, older)))
+      .where(and(ownPlay, lt(playtimeDay.day, older)))
       .orderBy(sql`1 desc`)
       .limit(PAGE_DAYS + 1),
     db
@@ -104,7 +118,7 @@ export async function getJournal(
         minutes: sql<number>`sum(${playtimeDay.minutes})::int`,
       })
       .from(playtimeDay)
-      .where(and(eq(playtimeDay.userId, owner.id), inArray(playtimeDay.day, days)))
+      .where(and(ownPlay, inArray(playtimeDay.day, days)))
       .groupBy(playtimeDay.day, playtimeDay.gameId),
     db
       .select({

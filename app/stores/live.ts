@@ -131,17 +131,19 @@ export const useLiveStore = defineStore("live", () => {
   );
 
   /** Selon le réglage de chaque communauté : tout, les mentions, ou rien */
-  const chatBadge = computed(() =>
-    chat.value.reduce(
+  const countChat = (items: ChannelUnread[]) =>
+    items.reduce(
       (sum, item) =>
         sum + (item.notify === "all" ? item.unread : item.notify === "calls" ? item.mentions : 0),
       0,
-    ),
-  );
+    );
+  const chatBadge = computed(() => countChat(chat.value));
+  const badgeOf = (slug: string) => countChat(chat.value.filter((item) => item.slug === slug));
 
   return {
     chat,
     chatBadge,
+    badgeOf,
     viewing,
     friends,
     incoming,

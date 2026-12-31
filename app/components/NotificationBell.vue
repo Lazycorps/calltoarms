@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { NotificationDTO } from "#shared/types/api";
 import { notificationLink, notificationTextKey } from "#shared/utils/notifications";
+defineProps<{ side?: "right" | "bottom" }>();
 const live = useLiveStore();
 const { t } = useI18n();
 const { ago } = useFormat();
@@ -21,7 +22,7 @@ const text = (item: NotificationDTO) =>
 </script>
 
 <template>
-  <UPopover v-model:open="open" :content="{ align: 'end' }">
+  <UPopover v-model:open="open" :content="{ align: 'end', side: side ?? 'bottom' }">
     <UChip :show="live.unread > 0" :text="live.unread" size="xl" inset>
       <UButton
         color="neutral"

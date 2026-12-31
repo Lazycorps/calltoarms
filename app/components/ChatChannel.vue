@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import type { ChannelDTO, CommunityDTO, MessageDTO } from "#shared/types/api";
+import type { CallDTO, ChannelDTO, CommunityDTO, MessageDTO } from "#shared/types/api";
 import { dayIn } from "#shared/utils/time";
-const props = defineProps<{ channel: ChannelDTO; community: CommunityDTO }>();
+const props = defineProps<{
+  channel: ChannelDTO;
+  community: CommunityDTO;
+  /** Appels en cours, placés dans le fil à leur heure */
+  calls: CallDTO[];
+}>();
 const { t } = useI18n();
 const store = useMeStore();
 const live = useLiveStore();
@@ -16,24 +21,37 @@ const replyTo = ref<MessageDTO | null>(null);
 const editing = ref<MessageDTO | null>(null);
 const GROUP_MS = 5 * 60_000;
 
+const timeline = computed(() =>
+  [...props.calls].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+);
+/** Appels lancés après le dernier message */
+const lastCalls = computed(() => {
+  const last = items.value.at(-1)?.createdAt ?? "";
+  return timeline.value.filter((call) => call.createdAt >= last);
+});
 /** Messages avec leurs séparateurs ; ceux d'un même auteur à la suite sont regroupés */
 const rows = computed(() => {
   const mine = store.me?.id;
   const firstNew = items.value.find(
     (item) => lastRead.value !== null && item.id > lastRead.value && item.author.id !== mine,
   )?.id;
+  let shown = 0;
   return items.value.map((message, index) => {
     const previous = items.value[index - 1];
+    const calls = timeline.value.slice(shown).filter((call) => call.createdAt < message.createdAt);
+    shown += calls.length;
     const day = dayIn(new Date(message.createdAt), timeZone.value);
     const newDay = !previous || dayIn(new Date(previous.createdAt), timeZone.value) !== day;
     const isNew = message.id === firstNew;
     return {
       message,
+      calls,
       day: newDay ? civilDay(day) : null,
       isNew,
       grouped:
         !newDay &&
         !isNew &&
+        !calls.length &&
         !message.reply &&
         previous!.author.id === message.author.id &&
         Date.parse(message.createdAt) - Date.parse(previous!.createdAt) < GROUP_MS,
@@ -61,7 +79,7 @@ async function older() {
 }
 // Suit la conversation seulement si le joueur est déjà en bas
 watch(
-  [items, waiting],
+  [items, waiting, lastCalls],
   async () => {
     if (!atBottom.value) return;
     await nextTick();
@@ -114,10 +132,7 @@ async function remove(message: MessageDTO) {
 </script>
 
 <template>
-  <section
-    :aria-label="channel.name"
-    class="flex h-[calc(100dvh-20rem)] min-h-72 flex-col rounded-lg bg-muted md:h-[calc(100dvh-14rem)]"
-  >
+  <section :aria-label="channel.name" class="flex min-h-0 grow flex-col">
     <div class="relative min-h-0 grow">
       <div
         ref="scroller"
@@ -131,7 +146,10 @@ async function remove(message: MessageDTO) {
           <p class="text-muted">{{ $t("common.loadFailed") }}</p>
           <UButton variant="subtle" :label="$t('common.retry')" @click="chat.load()" />
         </div>
-        <p v-else-if="ready && !items.length && !waiting.length" class="p-6 text-muted">
+        <p
+          v-else-if="ready && !items.length && !waiting.length && !calls.length"
+          class="p-6 text-muted"
+        >
           {{ $t("chat.empty") }}
         </p>
         <div v-if="hasOlder" class="grid justify-items-center pb-2">
@@ -144,6 +162,12 @@ async function remove(message: MessageDTO) {
           />
         </div>
         <template v-for="row in rows" :key="row.message.id">
+          <CallCard
+            v-for="call in row.calls"
+            :key="call.id"
+            class="mx-4 my-3 max-w-2xl"
+            :call="call"
+          />
           <p v-if="row.day" class="px-4 pt-5 pb-1 text-sm font-semibold text-muted">
             {{ row.day }}
           </p>
@@ -169,6 +193,12 @@ async function remove(message: MessageDTO) {
             @react="(emoji, on) => chat.react(row.message.id, emoji, on)"
           />
         </template>
+        <CallCard
+          v-for="call in lastCalls"
+          :key="call.id"
+          class="mx-4 my-3 max-w-2xl"
+          :call="call"
+        />
         <div v-for="item in waiting" :key="item.clientId" class="px-4 py-1 pl-16">
           <p class="break-words whitespace-pre-wrap" :class="{ 'opacity-60': !item.failed }">
             {{ item.content }}

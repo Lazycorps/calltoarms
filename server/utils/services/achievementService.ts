@@ -33,7 +33,7 @@ import {
 import { db } from "../drizzle";
 import { enqueue } from "../jobs";
 import { getAccess, recordFailure } from "./platformService";
-import { announceLibrary } from "./visibilityService";
+import { announceLibrary, getLibraryFriendIds } from "./visibilityService";
 
 /** Textes et rareté : relus chaque mois, au passage d'un joueur */
 const REFRESH_MS = 30 * 86_400_000;
@@ -219,30 +219,62 @@ export async function getLastUnlocks(
   return new Map(rows.flatMap((row) => (row.at ? [[row.gameId, row.at] as const] : [])));
 }
 
-/** Avancement par jeu ; sur plusieurs plateformes, le meilleur est retenu (les listes diffèrent) */
+interface ProgressRow extends AchievementProgress {
+  key: string | number;
+}
+/** Sur plusieurs plateformes, le meilleur avancement est retenu (les listes diffèrent) */
+function bestProgress<K extends ProgressRow["key"]>(rows: (ProgressRow & { key: K })[]) {
+  const best = new Map<K, AchievementProgress>();
+  for (const { key, unlocked, total } of rows) {
+    const current = best.get(key);
+    if (!current || unlocked / total > current.unlocked / current.total) {
+      best.set(key, { unlocked, total });
+    }
+  }
+  return best;
+}
+
+/** Avancement d'un joueur, par jeu */
 export async function getProgressByGame(userId: string): Promise<Map<number, AchievementProgress>> {
   const rows = await db
     .select({
-      gameId: achievementSet.gameId,
+      key: achievementSet.gameId,
       unlocked: userAchievementSet.unlocked,
       total: achievementSet.total,
     })
     .from(userAchievementSet)
     .innerJoin(achievementSet, eq(achievementSet.id, userAchievementSet.setId))
     .where(and(eq(userAchievementSet.userId, userId), gt(achievementSet.total, 0)));
-  const best = new Map<number, AchievementProgress>();
-  for (const { gameId, unlocked, total } of rows) {
-    const current = best.get(gameId);
-    if (!current || unlocked / total > current.unlocked / current.total) {
-      best.set(gameId, { unlocked, total });
-    }
-  }
-  return best;
+  return bestProgress(rows);
+}
+
+/** Avancement de plusieurs joueurs sur un jeu ; l'accès est vérifié par l'appelant */
+export async function getProgressByPlayer(
+  userIds: string[],
+  gameId: number,
+): Promise<Map<string, AchievementProgress>> {
+  if (!userIds.length) return new Map();
+  const rows = await db
+    .select({
+      key: userAchievementSet.userId,
+      unlocked: userAchievementSet.unlocked,
+      total: achievementSet.total,
+    })
+    .from(userAchievementSet)
+    .innerJoin(achievementSet, eq(achievementSet.id, userAchievementSet.setId))
+    .where(
+      and(
+        inArray(userAchievementSet.userId, userIds),
+        eq(achievementSet.gameId, gameId),
+        gt(achievementSet.total, 0),
+      ),
+    );
+  return bestProgress(rows);
 }
 
 /**
- * Succès d'un jeu pour `viewerId`, comparés à ceux d'un ami le cas échéant. L'accès à l'ami est
- * vérifié par l'appelant (`findLibraryOwner`).
+ * Succès d'un jeu pour `viewerId`, comparés à ceux d'un ami le cas échéant, avec les amis qui ont
+ * chacun d'eux. L'accès à l'ami est vérifié par l'appelant (`findLibraryOwner`).
  */
 export async function getGameAchievements(
   viewerId: string,
@@ -264,6 +296,7 @@ export async function getGameAchievements(
     .orderBy(achievementSet.platform, achievementSet.id);
   const sets = new Map(progress.map((row) => [row.set.id, row.set]));
   if (!sets.size) return [];
+  const others = await getLibraryFriendIds(viewerId);
   const [items, unlocks] = await Promise.all([
     db
       .select()
@@ -276,12 +309,12 @@ export async function getGameAchievements(
       .where(
         and(
           inArray(userAchievement.setId, [...sets.keys()]),
-          inArray(userAchievement.userId, people),
+          inArray(userAchievement.userId, [...people, ...others]),
         ),
       ),
   ]);
-  const unlockOf = (userId: string, setId: number, key: string) =>
-    unlocks.find((row) => row.userId === userId && row.setId === setId && row.key === key);
+  const byAchievement = Map.groupBy(unlocks, (row) => `${row.setId}:${row.key}`);
+  const unlocksOf = (setId: number, key: string) => byAchievement.get(`${setId}:${key}`) ?? [];
   return [...sets.values()].map((set) => {
     const progressOf = (userId: string | null) => {
       const row = progress.find((item) => item.set.id === set.id && item.mine.userId === userId);
@@ -294,7 +327,8 @@ export async function getGameAchievements(
       achievements: items
         .filter((item) => item.setId === set.id)
         .map((item) => {
-          const unlock = unlockOf(viewerId, set.id, item.key);
+          const owners = unlocksOf(set.id, item.key);
+          const unlock = owners.find((row) => row.userId === viewerId);
           // Même si l'ami l'a obtenu : ne pas dévoiler l'histoire
           const secret = item.hidden && !unlock;
           return {
@@ -307,7 +341,8 @@ export async function getGameAchievements(
             points: item.points,
             unlocked: Boolean(unlock),
             unlockedAt: unlock?.unlockedAt?.toISOString() ?? null,
-            ...(friendId ? { friendUnlocked: Boolean(unlockOf(friendId, set.id, item.key)) } : {}),
+            ...(friendId ? { friendUnlocked: owners.some((row) => row.userId === friendId) } : {}),
+            friends: others.filter((id) => owners.some((row) => row.userId === id)),
           };
         }),
     };

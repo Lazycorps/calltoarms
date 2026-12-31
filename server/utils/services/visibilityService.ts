@@ -2,17 +2,21 @@ import {
   type SQL,
   type SQLWrapper,
   and,
+  desc,
   eq,
   gt,
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
 import type {
+  ArrivalsDTO,
   CommunityLink,
   CommunityPerson,
+  CommunityPlayersDTO,
   GameCard,
   PlayerCard,
   PresenceDTO,
@@ -391,4 +395,70 @@ export async function getCommunityMembers(
     role: row.role,
     presence: shared.get(row.player.id) ?? friends.get(row.player.id) ?? null,
   }));
+}
+
+/** Joueurs arrivés depuis `since` dans les communautés de `viewerId`, les derniers d'abord */
+export async function getCommunityArrivals(viewerId: string, since: Date): Promise<ArrivalsDTO[]> {
+  const mine = db
+    .select({ id: communityMember.communityId })
+    .from(communityMember)
+    .where(eq(communityMember.userId, viewerId));
+  const rows = await db
+    .select({
+      id: community.id,
+      slug: community.slug,
+      name: community.name,
+      game,
+      player: playerColumns,
+      at: communityMember.joinedAt,
+    })
+    .from(communityMember)
+    .innerJoin(community, eq(community.id, communityMember.communityId))
+    .innerJoin(user, eq(user.id, communityMember.userId))
+    .leftJoin(game, eq(game.id, community.gameId))
+    .where(
+      and(
+        inArray(community.id, mine),
+        isNull(community.suspendedAt),
+        gt(communityMember.joinedAt, since),
+        // Le fondateur n'« arrive » pas : il a créé la communauté
+        ne(communityMember.role, "owner"),
+        ne(user.id, viewerId),
+        activeUser,
+        notBlockedWith(viewerId, user.id),
+      ),
+    )
+    .orderBy(desc(communityMember.joinedAt))
+    .limit(100);
+  return [...Map.groupBy(rows, (row) => row.id).values()].map((group) => ({
+    community: { slug: group[0]!.slug, name: group[0]!.name },
+    game: group[0]!.game && toGameCard(group[0]!.game),
+    players: group.map((row) => toPlayerCard(row.player)),
+    at: group[0]!.at.toISOString(),
+  }));
+}
+
+/** À quoi jouent en ce moment les autres membres de ses communautés, s'ils le montrent */
+export async function getCommunityPlayers(viewerId: string): Promise<CommunityPlayersDTO[]> {
+  const mine = await db
+    .select({ id: community.id, slug: community.slug, name: community.name })
+    .from(communityMember)
+    .innerJoin(community, eq(community.id, communityMember.communityId))
+    .where(and(eq(communityMember.userId, viewerId), isNull(community.suspendedAt)));
+  const groups = await Promise.all(
+    mine.map(async ({ id, ...link }) => {
+      const playing = (await getCommunityMembers(viewerId, id)).filter(
+        (person) =>
+          person.id !== viewerId && person.presence?.state === "playing" && person.presence.game,
+      );
+      return [...Map.groupBy(playing, (person) => person.presence!.game!.id).values()].map(
+        (players) => ({
+          community: link,
+          game: players[0]!.presence!.game!,
+          players: players.map((person) => toPlayerCard(person)),
+        }),
+      );
+    }),
+  );
+  return groups.flat().sort((a, b) => b.players.length - a.players.length);
 }

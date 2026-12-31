@@ -1,40 +1,53 @@
 <script setup lang="ts">
-import { COMMUNITY_NOTIFY, type CommunityDTO, type CommunityNotify } from "#shared/types/api";
-import { canModerate } from "#shared/utils/community";
+import type { CommunityDTO } from "#shared/types/api";
+definePageMeta({ shell: "flush" });
 const route = useRoute();
 const { t } = useI18n();
-const store = useMeStore();
 const toast = useToast();
 const confirm = useConfirm();
 const reports = useReport();
-const report = () =>
-  reports.open({ kind: "community", community: slug }, community.value?.name ?? "");
+const live = useLiveStore();
+const { start } = useCompose();
 const { busy, run } = useAction();
 const slug = String(route.params.slug);
 const url = `/api/communities/${slug}`;
 const { data: community, error, refresh } = await useFetch<CommunityDTO>(url);
 if (error.value) throw createError({ statusCode: 404, fatal: true });
-const editing = ref(false);
-const live = useLiveStore();
-const tab = ref("chat");
-/** L'en-tête se réduit pour que la discussion et sa saisie tiennent à l'écran */
-const chatting = computed(() => tab.value === "chat" && !!community.value?.membership);
-const calls = computed(() => live.calls.filter((call) => call.community?.slug === slug).length);
-const tabs = computed(() => [
-  { value: "chat", label: t("chat.title") },
-  { value: "play", label: t("community.play"), badge: calls.value || undefined },
-  { value: "people", label: t("community.people") },
-  { value: "settings", label: t("community.settings") },
-]);
-const levels = COMMUNITY_NOTIFY.map((value) => ({
-  value,
-  label: t(`community.notifyLevel.${value}`),
-}));
-// Une notification ouvre un salon, même depuis un autre onglet de cette page
+const report = () => {
+  settings.value = false;
+  reports.open({ kind: "community", community: slug }, community.value?.name ?? "");
+};
+
+const channels = computed(() => community.value?.membership?.channels ?? []);
+/** Un salon supprimé pendant la visite ramène au premier */
+const channel = computed(
+  () => channels.value.find((item) => item.id === route.query.salon) ?? channels.value[0],
+);
+/** Un appel s'adresse à toute la communauté : il s'affiche dans le premier salon */
+const calls = computed(() =>
+  channel.value?.id === channels.value[0]?.id
+    ? live.calls.filter((call) => call.community?.slug === slug)
+    : [],
+);
+
+const settings = ref(false);
+/** Sur petit écran, les deux colonnes s'ouvrent par-dessus la discussion */
+const columnOpen = ref(false);
+const peopleOpen = ref(false);
+const showPeople = useLocalStorage("community-people", true);
+const large = useMediaQuery("(min-width: 64rem)");
+const togglePeople = () => {
+  if (large.value) showPeople.value = !showPeople.value;
+  else peopleOpen.value = true;
+};
 watch(
   () => route.query.salon,
-  (value) => value && (tab.value = "chat"),
+  () => (columnOpen.value = false),
 );
+const openSettings = () => {
+  columnOpen.value = false;
+  settings.value = true;
+};
 
 /** Départ voulu : le signal qui suit n'est pas une exclusion */
 let leaving = false;
@@ -53,11 +66,6 @@ useLiveRefresh(["presence"], reload);
 const join = () =>
   run(async () => {
     await $fetch(`${url}/membership`, { method: "POST" });
-    await refresh();
-  });
-const save = (changes: { showPresence?: boolean; notify?: CommunityNotify }) =>
-  run(async () => {
-    await $fetch(`${url}/membership`, { method: "PATCH", body: changes });
     await refresh();
   });
 async function leave() {
@@ -80,123 +88,125 @@ useHead({ title: () => `${community.value?.name ?? ""} - Calltoarms` });
 </script>
 
 <template>
-  <div v-if="community" class="grid grid-cols-1" :class="chatting ? 'gap-4' : 'gap-8 pb-8'">
-    <header class="flex flex-wrap items-start gap-5">
+  <div v-if="community?.membership" class="flex h-full min-h-0">
+    <aside class="hidden w-66 shrink-0 bg-muted md:block">
+      <CommunityColumn
+        :community="community"
+        :channel="channel?.id"
+        @settings="openSettings"
+        @changed="refresh()"
+      />
+    </aside>
+
+    <div class="flex min-w-0 grow flex-col">
+      <header class="flex h-14 shrink-0 items-center gap-2 border-b border-default px-4 md:h-16">
+        <UButton
+          class="md:hidden"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-menu"
+          :aria-label="$t('community.menu', { name: community.name })"
+          @click="columnOpen = true"
+        />
+        <UIcon name="i-lucide-hash" class="hidden size-5 text-muted md:block" />
+        <div class="min-w-0 grow">
+          <p class="truncate text-lg leading-tight font-semibold">{{ channel?.name }}</p>
+          <p class="truncate text-sm leading-tight text-muted md:hidden">{{ community.name }}</p>
+        </div>
+        <UButton
+          icon="i-lucide-chevrons-up"
+          :aria-label="$t('community.callGroup')"
+          @click="start({ community: community.slug, game: community.game ?? undefined })"
+        >
+          <span class="hidden sm:inline">{{ $t("community.callGroup") }}</span>
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-users"
+          :aria-label="$t('community.people')"
+          :aria-pressed="large ? showPeople : undefined"
+          @click="togglePeople"
+        />
+      </header>
+      <ChatChannel
+        v-if="channel"
+        :key="channel.id"
+        :channel="channel"
+        :community="community"
+        :calls="calls"
+      />
+    </div>
+
+    <aside
+      v-if="large && showPeople"
+      :aria-label="$t('community.people')"
+      class="w-62 shrink-0 overflow-y-auto border-l border-default px-4 py-5"
+    >
+      <CommunityPeople :community="community" @changed="refresh()" />
+    </aside>
+
+    <USlideover
+      v-model:open="columnOpen"
+      side="left"
+      :title="community.name"
+      :ui="{ content: 'max-w-xs', header: 'sr-only', body: 'p-0 sm:p-0' }"
+    >
+      <template #body>
+        <CommunityColumn
+          :community="community"
+          :channel="channel?.id"
+          @settings="openSettings"
+          @changed="refresh()"
+        />
+      </template>
+    </USlideover>
+    <USlideover
+      v-model:open="peopleOpen"
+      :title="$t('community.people')"
+      :ui="{ content: 'max-w-xs' }"
+    >
+      <template #body>
+        <CommunityPeople :community="community" @changed="refresh()" />
+      </template>
+    </USlideover>
+    <CommunitySettings
+      v-model:open="settings"
+      :community="community"
+      :busy="busy"
+      @changed="refresh()"
+      @leave="leave"
+      @destroy="destroy"
+      @report="report"
+    />
+  </div>
+
+  <div v-else-if="community" class="mx-auto grid w-full max-w-3xl gap-6 p-5 md:py-16">
+    <header class="flex flex-wrap items-start gap-6">
       <GameCover
-        v-if="community.game && !chatting"
-        class="w-20 shrink-0"
+        v-if="community.game"
+        class="w-28 shrink-0"
         :name="community.game.name"
         :cover-url="community.game.coverUrl"
       />
-      <div class="grid min-w-0 flex-1 basis-64 gap-2">
-        <h1 class="font-semibold" :class="chatting ? 'truncate text-3xl' : 'text-4xl break-words'">
-          {{ community.name }}
-        </h1>
+      <div class="grid min-w-0 flex-1 basis-64 justify-items-start gap-3">
+        <h1 class="text-4xl font-semibold break-words">{{ community.name }}</h1>
         <CommunityFacts :community="community" />
-        <p
-          v-if="community.description && !chatting"
-          class="max-w-prose break-words whitespace-pre-line"
-        >
+        <p v-if="community.description" class="max-w-prose break-words whitespace-pre-line">
           {{ community.description }}
         </p>
-      </div>
-      <div v-if="!community.membership" class="flex flex-wrap gap-2">
-        <UButton size="lg" :label="$t('community.join')" :loading="busy" @click="join" />
-        <UButton
-          size="lg"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-flag"
-          :label="$t('player.report')"
-          @click="report"
-        />
-      </div>
-      <UButton
-        v-else-if="community.role === 'owner' && !chatting"
-        color="neutral"
-        variant="subtle"
-        icon="i-lucide-pencil"
-        :label="$t('community.edit')"
-        @click="editing = true"
-      />
-    </header>
-
-    <template v-if="community.membership">
-      <UTabs
-        v-model="tab"
-        :items="tabs"
-        :content="false"
-        variant="link"
-        :ui="{ trigger: 'max-[24rem]:px-1 max-[24rem]:text-xs' }"
-      />
-      <CommunityChat v-if="tab === 'chat'" :community="community" />
-      <CommunityPlay v-else-if="tab === 'play'" class="max-w-3xl" :community="community" />
-      <div v-else-if="tab === 'people'" class="grid gap-10 lg:grid-cols-[1.6fr_1fr] lg:gap-12">
-        <div class="grid content-start gap-10">
-          <CommunityPeople :community="community" @changed="refresh()" />
-          <CommunityBans
-            v-if="community.role && canModerate(community.role)"
-            :slug="community.slug"
-            :community-id="community.id"
-          />
-        </div>
-        <CommunityInvite class="content-start" :community="community" @changed="refresh()" />
-      </div>
-      <section v-else class="grid max-w-xl grid-cols-1 justify-items-start gap-6">
-        <USwitch
-          :model-value="community.membership.showPresence"
-          :label="$t('community.showPresence')"
-          :description="
-            $t(
-              store.me?.presenceVisibility === 'nobody'
-                ? 'community.presenceOff'
-                : 'community.showPresenceHelp',
-            )
-          "
-          :disabled="busy"
-          @update:model-value="(value) => save({ showPresence: value })"
-        />
-        <UFormField
-          class="w-full"
-          :label="$t('community.notify')"
-          :help="$t('community.notifyHelp')"
-        >
-          <USelect
-            class="w-full"
-            :model-value="community.membership.notify"
-            :items="levels"
-            :disabled="busy"
-            @update:model-value="(value) => save({ notify: value })"
-          />
-        </UFormField>
-        <UButton
-          v-if="community.role === 'owner'"
-          color="error"
-          variant="ghost"
-          icon="i-lucide-trash-2"
-          :label="$t('community.delete')"
-          :disabled="busy"
-          @click="destroy"
-        />
-        <div v-else class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2">
+          <UButton size="lg" :label="$t('community.join')" :loading="busy" @click="join" />
           <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-log-out"
-            :label="$t('community.leave')"
-            :disabled="busy"
-            @click="leave"
-          />
-          <UButton
+            size="lg"
             color="neutral"
             variant="ghost"
             icon="i-lucide-flag"
-            :label="$t('community.report')"
+            :label="$t('player.report')"
             @click="report"
           />
         </div>
-      </section>
-    </template>
-    <CommunityForm v-model:open="editing" :community="community" @saved="refresh()" />
+      </div>
+    </header>
   </div>
 </template>

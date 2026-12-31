@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ChannelDTO, CommunityDTO } from "#shared/types/api";
 import { CHAT_LIMITS } from "#shared/utils/chat";
-const props = defineProps<{ community: CommunityDTO }>();
+const props = defineProps<{ community: CommunityDTO; current?: string }>();
 const { t } = useI18n();
 const route = useRoute();
 const live = useLiveStore();
@@ -9,10 +9,6 @@ const confirm = useConfirm();
 const { busy, run } = useAction();
 const owner = computed(() => props.community.role === "owner");
 const channels = computed(() => props.community.membership?.channels ?? []);
-/** Un salon supprimé pendant la visite ramène au premier */
-const current = computed(
-  () => channels.value.find((item) => item.id === route.query.salon) ?? channels.value[0],
-);
 const unreadOf = (id: string) => live.chat.find((item) => item.channelId === id);
 const open = (id: string) => navigateTo({ query: { ...route.query, salon: id } });
 
@@ -56,67 +52,66 @@ const actions = (channel: ChannelDTO) => [
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-6">
-    <nav :aria-label="$t('chat.channels')" class="min-w-0">
-      <ul class="flex gap-1 overflow-x-auto md:grid md:overflow-visible">
-        <li
-          v-for="channel in channels"
-          :key="channel.id"
-          class="flex shrink-0 items-center rounded-md"
-          :class="
-            channel.id === current?.id
-              ? 'bg-elevated text-highlighted'
-              : 'text-muted hover:text-default'
-          "
+  <nav :aria-label="$t('chat.channels')">
+    <ColumnHead :title="$t('chat.channels')">
+      <UButton
+        v-if="owner && channels.length < CHAT_LIMITS.channels"
+        size="sm"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-plus"
+        :aria-label="$t('chat.newChannel')"
+        @click="edit(null)"
+      />
+    </ColumnHead>
+    <ul class="-mx-2 grid gap-0.5">
+      <li
+        v-for="channel in channels"
+        :key="channel.id"
+        class="flex items-center rounded-md"
+        :class="
+          channel.id === current
+            ? 'bg-elevated text-highlighted'
+            : unreadOf(channel.id)?.unread
+              ? 'text-highlighted hover:bg-elevated/50'
+              : 'text-muted hover:bg-elevated/50 hover:text-default'
+        "
+      >
+        <button
+          type="button"
+          class="flex min-w-0 grow items-center gap-2 rounded-md px-2 py-2 text-left font-medium focus-visible:outline-2 focus-visible:outline-primary"
+          :aria-current="channel.id === current ? 'true' : undefined"
+          @click="open(channel.id)"
         >
-          <button
-            type="button"
-            class="flex min-w-0 grow items-center gap-2 rounded-md px-3 py-1.5 text-left font-medium focus-visible:outline-2 focus-visible:outline-primary"
-            :aria-current="channel.id === current?.id ? 'true' : undefined"
-            @click="open(channel.id)"
-          >
-            <span class="max-w-40 grow truncate">{{ channel.name }}</span>
-            <template v-if="unreadOf(channel.id)?.unread">
-              <UBadge
-                v-if="unreadOf(channel.id)!.mentions"
-                size="sm"
-                :label="unreadOf(channel.id)!.mentions"
-                aria-hidden="true"
-              />
-              <span v-else class="size-2 shrink-0 rounded-full bg-inverted" aria-hidden="true" />
-              <span class="sr-only">
-                {{
-                  $t(
-                    "chat.unread",
-                    { n: unreadOf(channel.id)!.unread },
-                    unreadOf(channel.id)!.unread,
-                  )
-                }}
-              </span>
-            </template>
-          </button>
-          <UDropdownMenu v-if="owner" :items="actions(channel)">
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              icon="i-lucide-ellipsis-vertical"
-              :aria-label="$t('chat.manage', { name: channel.name })"
+          <UIcon name="i-lucide-hash" class="size-4 shrink-0 text-muted" />
+          <span class="min-w-0 grow truncate">{{ channel.name }}</span>
+          <template v-if="unreadOf(channel.id)?.unread">
+            <UBadge
+              v-if="unreadOf(channel.id)!.mentions"
+              size="sm"
+              class="rounded-full"
+              :label="unreadOf(channel.id)!.mentions"
+              aria-hidden="true"
             />
-          </UDropdownMenu>
-        </li>
-        <li v-if="owner && channels.length < CHAT_LIMITS.channels" class="shrink-0">
+            <span v-else class="size-2 shrink-0 rounded-full bg-inverted" aria-hidden="true" />
+            <span class="sr-only">
+              {{
+                $t("chat.unread", { n: unreadOf(channel.id)!.unread }, unreadOf(channel.id)!.unread)
+              }}
+            </span>
+          </template>
+        </button>
+        <UDropdownMenu v-if="owner" :items="actions(channel)">
           <UButton
+            size="xs"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-plus"
-            :label="$t('chat.newChannel')"
-            @click="edit(null)"
+            icon="i-lucide-ellipsis-vertical"
+            :aria-label="$t('chat.manage', { name: channel.name })"
           />
-        </li>
-      </ul>
-    </nav>
-    <ChatChannel v-if="current" :key="current.id" :channel="current" :community="community" />
+        </UDropdownMenu>
+      </li>
+    </ul>
     <UModal v-model:open="naming" :title="$t(renamed ? 'chat.rename' : 'chat.newChannel')">
       <template #body>
         <form id="channel-form" @submit.prevent="save">
@@ -143,5 +138,5 @@ const actions = (channel: ChannelDTO) => [
         />
       </template>
     </UModal>
-  </div>
+  </nav>
 </template>

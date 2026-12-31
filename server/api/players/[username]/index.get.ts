@@ -1,5 +1,4 @@
 import { defineApi } from "~~/server/utils/api";
-import { getLibrarySummary } from "~~/server/utils/services/libraryService";
 import {
   findVisiblePlayer,
   getFriendsPresence,
@@ -24,6 +23,6 @@ export default defineApi(async ({ event, user }) => {
     presence: isSelf
       ? await getOwnPresence(player.id)
       : ((await getFriendsPresence(user.id)).get(player.id) ?? null),
-    library: seesLibrary(relation, player) ? await getLibrarySummary(player.id) : null,
+    seesLibrary: seesLibrary(relation, player),
   };
 });

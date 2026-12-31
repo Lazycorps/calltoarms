@@ -44,7 +44,7 @@ test("bibliothèque : Steam, Xbox, ajout manuel, comparaison, déliaison", async
   });
 
   await test.step("ajout manuel d'un jeu Nintendo", async () => {
-    await erin.goto("/u/erin/library?tab=games");
+    await erin.goto("/u/erin");
     // Hollow Knight, sur Steam et Xbox, n'apparaît qu'une fois : 3 + 2 - 1
     await expect(erin.getByRole("article")).toHaveCount(4);
     await erin.getByRole("button", { name: "Ajouter un jeu" }).click();
@@ -61,31 +61,61 @@ test("bibliothèque : Steam, Xbox, ajout manuel, comparaison, déliaison", async
     await expect(erin.getByRole("button", { name: "Terminé", exact: true })).toBeVisible();
     // Date du dernier succès, pas de la dernière partie
     await expect(erin.getByText("Terminé le 17 déc. 2025")).toBeVisible();
-    await erin.goto("/u/erin/library?tab=games");
-    await erin.getByRole("combobox", { name: "Progression" }).click();
-    await erin.getByRole("option", { name: "Terminés" }).click();
+    await erin.goto("/u/erin");
+    await erin.getByRole("button", { name: /^Terminés/ }).click();
     await expect(erin.getByRole("article")).toHaveCount(1);
   });
 
   await test.step("Erin ouvre la bibliothèque de Frank", async () => {
-    await erin.goto("/u/frank");
-    await erin.getByRole("link", { name: "Voir sa bibliothèque" }).click();
-    await expect(erin.getByRole("heading", { name: "Bibliothèque de Frank" })).toBeVisible();
+    // L'ancienne adresse de la bibliothèque mène au profil, qui la contient
+    await erin.goto("/u/frank/library");
+    await expect(erin).toHaveURL(/\/u\/frank$/);
+    await expect(erin.getByRole("heading", { name: "Frank", exact: true })).toBeVisible();
     await expect(erin.getByText("Tous les succès obtenus").first()).toBeVisible();
     // Le succès secret de Frank est compté, jamais nommé
     await expect(erin.getByText("4 succès obtenus").first()).toBeVisible();
     await expect(erin.getByText("La dernière porte")).toHaveCount(0);
-    await erin.getByRole("tab", { name: "Succès" }).click();
+    await erin.getByRole("link", { name: "Voir tout le journal" }).click();
+    await expect(erin.getByRole("heading", { name: "Journal de Frank" })).toBeVisible();
     await expect(erin.getByText("Sans trembler").first()).toBeVisible();
+    await expect(erin.getByText("La dernière porte")).toHaveCount(0);
+    await erin.getByRole("link", { name: "@frank" }).click();
   });
 
   await test.step("comparaison avec Frank", async () => {
-    await erin.getByRole("link", { name: "Comparer" }).click();
+    await erin.getByRole("link", { name: "Comparer", exact: true }).click();
     await expect(erin.getByRole("heading", { name: "Toi et Frank" })).toBeVisible();
     await erin.getByRole("link", { name: /Helldivers 2/ }).click();
     await expect(erin.getByText("Sans trembler")).toBeVisible();
     await expect(erin.getByText("Succès secret")).toBeVisible();
     await expect(erin.getByText("La dernière porte")).toHaveCount(0);
+  });
+
+  await test.step("la fiche d'un jeu montre où en sont les amis", async () => {
+    // Mise en page chargée après la session : la page mélangeait visiteur et joueur
+    await erin.route("**/_nuxt/*.js", async (route) => {
+      const response = await route.fetch();
+      if ((await response.text()).includes("min-h-dvh flex-col"))
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await route.fulfill({ response });
+    });
+    await erin.goto("/g/helldivers-2");
+    const bar = erin
+      .getByRole("complementary")
+      .filter({ has: erin.getByRole("link", { name: "Moi" }) });
+    await expect(bar).toBeVisible();
+    const rail = await bar.boundingBox();
+    const main = await erin.getByRole("main").boundingBox();
+    expect(main!.x).toBeGreaterThanOrEqual(rail!.x + rail!.width);
+    await erin.unrouteAll({ behavior: "wait" });
+    await expect(erin.getByRole("heading", { name: "Tes amis sur ce jeu" })).toBeVisible();
+    await erin.getByRole("link", { name: "Me comparer à Frank" }).click();
+    await expect(erin).toHaveURL(/with=frank/);
+    await erin.getByRole("button", { name: "Appeler Frank" }).click();
+    await expect(erin.getByRole("dialog").getByRole("button", { name: "Frank" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   await test.step("une adresse d'API inconnue est une erreur, pas une page", async () => {
@@ -101,7 +131,7 @@ test("bibliothèque : Steam, Xbox, ajout manuel, comparaison, déliaison", async
     await erin.getByRole("button", { name: "Délier", exact: true }).first().click();
     await erin.getByRole("dialog").getByRole("button", { name: "Délier", exact: true }).click();
     await expect(erin.getByText("Tes jeux et succès sont gardés.")).toBeVisible();
-    await erin.goto("/u/erin/library?tab=games");
+    await erin.goto("/u/erin");
     await expect(erin.getByRole("article")).toHaveCount(5);
   });
 });

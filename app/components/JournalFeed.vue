@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { JournalEntry, JournalPage } from "#shared/types/api";
-/** Journal de progression : ce que le joueur a fait, jour par jour */
-const props = defineProps<{ username: string; isSelf: boolean }>();
+/** Journal de progression, jour par jour ; `compact` : les dernières lignes, pour une colonne */
+const props = defineProps<{ username: string; isSelf: boolean; compact?: boolean }>();
+const COMPACT_ENTRIES = 7;
 const { t } = useI18n();
 const { hours, civilDay, percent } = useFormat();
 const { busy, run } = useAction();
@@ -26,9 +27,11 @@ const more = () =>
   });
 defineExpose({ refresh });
 
-const days = computed(() => [
-  ...Map.groupBy([...(first.value?.entries ?? []), ...older.value], (entry) => entry.day),
-]);
+const days = computed(() => {
+  const entries = [...(first.value?.entries ?? []), ...older.value];
+  const shown = props.compact ? entries.slice(0, COMPACT_ENTRIES) : entries;
+  return [...Map.groupBy(shown, (entry) => entry.day)];
+});
 const summary = (entry: JournalEntry) =>
   [
     entry.minutes ? t("hub.played", { h: hours(entry.minutes) }) : null,
@@ -40,7 +43,43 @@ const query = computed(() => (props.isSelf ? undefined : { with: props.username 
 </script>
 
 <template>
-  <div class="grid gap-6">
+  <div v-if="compact" class="grid content-start gap-5">
+    <p v-if="first && !days.length" class="text-muted">{{ $t("hub.journalEmpty") }}</p>
+    <section v-for="[day, entries] in days" :key="day">
+      <h3 class="font-sans text-sm font-semibold text-muted">{{ civilDay(day) }}</h3>
+      <ul>
+        <li v-for="entry in entries" :key="entry.game.id">
+          <NuxtLink
+            :to="{ path: `/g/${entry.game.slug}`, query }"
+            class="group flex items-center gap-3 py-2"
+          >
+            <GameCover
+              class="w-9 shrink-0"
+              :name="entry.game.name"
+              :cover-url="entry.game.coverUrl"
+            />
+            <span class="min-w-0 text-sm">
+              <span class="block truncate text-base font-medium group-hover:underline">
+                {{ entry.game.name }}
+              </span>
+              <span v-if="summary(entry)" class="block text-muted">{{ summary(entry) }}</span>
+              <span v-if="entry.finished || entry.completed" class="block text-secondary">
+                {{ $t(entry.completed ? "hub.completed" : "hub.finished") }}
+              </span>
+            </span>
+          </NuxtLink>
+        </li>
+      </ul>
+    </section>
+    <ULink
+      v-if="days.length"
+      :to="`/u/${username}/journal`"
+      class="justify-self-start font-medium text-primary underline underline-offset-2"
+    >
+      {{ $t("hub.fullJournal") }}
+    </ULink>
+  </div>
+  <div v-else class="grid gap-6">
     <p v-if="first && !days.length" class="text-muted">{{ $t("hub.journalEmpty") }}</p>
     <section v-for="[day, entries] in days" :key="day">
       <h3 class="border-b border-default pb-1.5 font-sans font-medium text-muted">

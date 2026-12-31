@@ -7,6 +7,7 @@ const props = defineProps<{ community?: CommunityCard }>();
 const emit = defineEmits<{ saved: [] }>();
 const { t } = useI18n();
 const { busy, run } = useAction();
+const { load: loadMine } = useCommunities();
 
 const name = ref("");
 const description = ref("");
@@ -52,7 +53,7 @@ async function submit() {
           method: "POST",
           body,
         });
-        await navigateTo(`/communities/${slug}`);
+        await Promise.all([loadMine(), navigateTo(`/communities/${slug}`)]);
       }
       open.value = false;
     },

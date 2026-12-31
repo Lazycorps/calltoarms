@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import type { CallDTO } from "#shared/types/api";
 const props = defineProps<{ call: CallDTO }>();
-const live = useLiveStore();
-const { busy, run } = useAction();
+const { busy, answer, full } = useCallAnswer(() => props.call);
 const copy = useCopy();
-const answer = (response: string) =>
-  run(async () => {
-    await $fetch(`/api/calls/${props.call.id}/respond`, { method: "POST", body: { response } });
-    await live.loadCalls();
-  });
 </script>
 
 <template>
@@ -40,13 +34,7 @@ const answer = (response: string) =>
         :label="$t('call.share')"
         @click="copy(`/c/${call.shareToken}`)"
       />
-      <CallAnswer
-        v-else
-        :current="call.myResponse"
-        :full="call.slots !== null && call.taken >= call.slots"
-        :busy="busy"
-        @answer="answer"
-      />
+      <CallAnswer v-else :current="call.myResponse" :full="full" :busy="busy" @answer="answer" />
     </div>
   </article>
 </template>

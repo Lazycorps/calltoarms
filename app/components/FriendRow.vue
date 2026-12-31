@@ -5,7 +5,7 @@ const { t } = useI18n();
 const { start } = useCompose();
 const { items } = usePlayerActions(() => props.friend);
 const call = () =>
-  start({ friendId: props.friend.id, game: props.friend.presence?.game ?? undefined });
+  start({ friendIds: [props.friend.id], game: props.friend.presence?.game ?? undefined });
 </script>
 
 <template>

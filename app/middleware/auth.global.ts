@@ -5,9 +5,10 @@
 export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server) return;
   const store = useMeStore();
-  // Une page publique s'affiche sans attendre ; la barre se met à jour ensuite
+  // Une page publique s'affiche sans attendre ; la barre se met à jour ensuite. Rendue par le serveur
+  // pour un visiteur, elle doit être hydratée telle quelle : connaître le joueur plus tôt la casse.
   if (to.meta.public) {
-    void store.ensure().catch(() => {});
+    onNuxtReady(() => store.ensure().catch(() => {}));
     return;
   }
   await store.ensure();

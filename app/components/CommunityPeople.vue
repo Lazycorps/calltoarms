@@ -64,35 +64,63 @@ function actions(person: CommunityPerson): DropdownMenuItem[][] {
   }
   return groups;
 }
-/** Le rôle ne se dit que s'il distingue */
-const detail = (person: CommunityPerson) =>
-  person.role === "member" ? `@${person.username}` : t(`community.role.${person.role}`);
+const line = usePresenceLine();
+const groups = computed(() => {
+  const people = props.community.membership?.people ?? [];
+  const inState = (state?: string) => people.filter((person) => person.presence?.state === state);
+  return [
+    { key: "playing", people: inState("playing") },
+    { key: "available", people: inState("available") },
+    { key: "others", people: inState() },
+  ].filter((group) => group.people.length);
+});
 </script>
 
 <template>
-  <section>
-    <SectionHead :title="$t('community.people')" />
-    <ul class="divide-y divide-default">
-      <PlayerRow
-        v-for="person in community.membership?.people"
-        :key="person.id"
-        :player="person"
-        :detail="detail(person)"
-      >
-        <PresenceText v-if="person.presence" class="min-w-0" :presence="person.presence" />
-        <UDropdownMenu
-          v-if="actions(person).length"
-          :items="actions(person)"
-          :content="{ align: 'end' }"
-        >
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-ellipsis"
-            :aria-label="$t('community.actions', { player: person.displayName })"
-          />
-        </UDropdownMenu>
-      </PlayerRow>
-    </ul>
-  </section>
+  <div class="grid content-start gap-6">
+    <section v-for="group in groups" :key="group.key">
+      <h2 class="mb-1 font-sans text-sm font-semibold text-muted">
+        {{ $t(`community.group.${group.key}`, { n: group.people.length }) }}
+      </h2>
+      <ul>
+        <li v-for="person in group.people" :key="person.id" class="group flex items-center py-1.5">
+          <NuxtLink :to="`/u/${person.username}`" class="flex min-w-0 grow items-center gap-3">
+            <PlayerAvatar :player="person" :presence="person.presence" />
+            <span class="min-w-0">
+              <span class="flex items-center gap-1.5">
+                <span class="truncate font-medium" :class="{ 'text-muted': !person.presence }">
+                  {{ person.displayName }}
+                </span>
+                <!-- Le rôle ne se dit que s'il distingue -->
+                <UIcon
+                  v-if="person.role !== 'member'"
+                  :name="person.role === 'owner' ? 'i-lucide-crown' : 'i-lucide-shield'"
+                  class="size-3.5 shrink-0 text-muted"
+                  role="img"
+                  :aria-label="$t(`community.role.${person.role}`)"
+                />
+              </span>
+              <span v-if="person.presence" class="block truncate text-sm text-muted">
+                {{ line(person.presence) }}
+              </span>
+            </span>
+          </NuxtLink>
+          <UDropdownMenu
+            v-if="actions(person).length"
+            :items="actions(person)"
+            :content="{ align: 'end' }"
+          >
+            <UButton
+              class="md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100 md:data-[state=open]:opacity-100"
+              size="sm"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-ellipsis"
+              :aria-label="$t('community.actions', { player: person.displayName })"
+            />
+          </UDropdownMenu>
+        </li>
+      </ul>
+    </section>
+  </div>
 </template>

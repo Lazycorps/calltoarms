@@ -6,7 +6,7 @@ test("communauté privée : créer, rejoindre par le lien, exclure en direct", a
   let invite = "";
 
   await test.step("Hana crée une communauté privée", async () => {
-    await hana.getByRole("link", { name: "Communautés" }).first().click();
+    await hana.getByRole("link", { name: "Rejoindre ou créer une communauté" }).click();
     await hana.getByRole("button", { name: "Créer une communauté" }).click();
     const dialog = hana.getByRole("dialog");
     await dialog.getByLabel("Nom").fill("Escouade du soir");
@@ -23,12 +23,11 @@ test("communauté privée : créer, rejoindre par le lien, exclure en direct", a
     const ivan = await join(browser, "ivan", invite);
     await ivan.getByRole("button", { name: "Rejoindre" }).click();
     await expect(ivan).toHaveURL(/\/communities\/escouade-du-soir$/);
-    await hana.getByRole("tab", { name: "Membres" }).click();
-    await expect(hana.getByRole("link", { name: /@ivan/ })).toBeVisible();
+    const people = hana.getByRole("complementary", { name: "Membres" });
+    await expect(people.getByRole("link", { name: /Ivan/ })).toBeVisible();
 
     // Discussion en direct : mention, réponse, réaction, modification, suppression
     const box = { name: "Écrire dans « général »" };
-    await hana.getByRole("tab", { name: "Discussion" }).click();
     await hana.getByRole("textbox", box).pressSequentially("Salut @iv");
     await hana.getByRole("option", { name: /@ivan/ }).click();
     await hana.getByRole("textbox", box).pressSequentially("prêt ? https://exemple.fr");
@@ -70,39 +69,37 @@ test("communauté privée : créer, rejoindre par le lien, exclure en direct", a
 
     // Ailleurs dans l'application, une mention se voit dans la navigation
     await ivan.getByRole("link", { name: "Accueil" }).first().click();
-    await expect(ivan.getByRole("heading", { name: "Salut Ivan" })).toBeVisible();
+    await expect(ivan.getByRole("heading", { name: "Ça joue à quoi, ce soir ?" })).toBeVisible();
     await hana.getByRole("textbox", box).fill("@ivan tu dors ?");
     await hana.keyboard.press("Enter");
-    await expect(ivan.getByRole("link", { name: "Communautés 1" })).toBeVisible();
-    await ivan.getByRole("link", { name: "Communautés 1" }).click();
-    await ivan.getByRole("link", { name: /Escouade du soir/ }).click();
+    await ivan.getByRole("link", { name: "Escouade du soir 1" }).click();
     const second = ivan.getByRole("article").filter({ hasText: "tu dors ?" });
     await expect(second).toBeVisible();
-    await expect(ivan.getByRole("link", { name: "Communautés", exact: true })).toBeVisible();
+    await expect(ivan.getByRole("link", { name: "Escouade du soir", exact: true })).toBeVisible();
     const own = hana.getByRole("article").filter({ hasText: "tu dors ?" });
     await own.hover();
     await own.getByRole("button", { name: "Actions sur le message" }).click();
     await hana.getByRole("menuitem", { name: "Supprimer" }).click();
     await hana.getByRole("button", { name: "Confirmer" }).click();
     await expect(second).toBeHidden();
-    await hana.getByRole("tab", { name: "Jouer" }).click();
-    await ivan.getByRole("tab", { name: "Jouer" }).click();
 
     // Appel de groupe, sans être amis
     await hana.getByRole("button", { name: "Appeler le groupe" }).click();
     await hana.getByRole("button", { name: "Lancer l'appel" }).click();
     await expect(hana.getByText("Ton appel à « Escouade du soir »")).toBeVisible();
-    await ivan.getByRole("button", { name: "J'arrive" }).click();
+    // L'appel est dans la colonne de gauche et dans le fil du premier salon
+    await expect(ivan.getByRole("button", { name: "J'arrive" })).toHaveCount(2);
+    await ivan.getByRole("button", { name: "J'arrive" }).first().click();
     await expect(hana.getByText("1 vient")).toBeVisible();
     await hana.goBack();
-    await hana.getByRole("tab", { name: "Membres" }).click();
     if (process.env.SHOTS) {
       await hana.screenshot({ path: `${process.env.SHOTS}/desk.png`, fullPage: true });
       await ivan.setViewportSize({ width: 390, height: 844 });
       await ivan.screenshot({ path: `${process.env.SHOTS}/mobile.png`, fullPage: true });
     }
 
-    await hana.getByRole("button", { name: "Actions sur ivan" }).click();
+    await people.getByRole("link", { name: /Ivan/ }).hover();
+    await people.getByRole("button", { name: "Actions sur ivan" }).click();
     await hana.getByRole("menuitem", { name: "Bannir" }).click();
     await hana.getByRole("button", { name: "Confirmer" }).click();
     // Sans recharger : l'accès se coupe aussitôt
@@ -110,6 +107,7 @@ test("communauté privée : créer, rejoindre par le lien, exclure en direct", a
     await expect(ivan.getByText("Tu n'es dans aucune communauté", { exact: false })).toBeVisible();
     await ivan.goto(invite);
     await expect(ivan.getByText("Cette page n'existe pas")).toBeVisible();
+    await hana.getByRole("button", { name: "Réglages" }).click();
     await expect(hana.getByRole("heading", { name: "Bannis" })).toBeVisible();
   });
 });

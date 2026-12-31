@@ -42,7 +42,7 @@ const TALK: Line[] = [
   { from: "carol", text: "@alice je peux amener un ami ?", cites: ["alice"] },
   {
     from: "bob",
-    text: "Appel lancé pour ce soir, il reste deux places.\nRejoignez depuis « Jouer ».",
+    text: "Appel lancé pour ce soir, il reste deux places.\nRejoignez depuis « En ce moment ».",
   },
 ];
 
@@ -232,6 +232,30 @@ async function seed(tx: postgres.TransactionSql) {
     { sessionId: session.id, userId: ids.carol, status: "invited" },
     { sessionId: session.id, userId: ids.dave, status: "invited" },
   ])}`;
+  // Une semaine de jeu, pour l'accueil et les fiches de jeu
+  const WEEK: [Name, string, number, number][] = [
+    ["bob", "helldivers-2", 0, 95],
+    ["bob", "helldivers-2", 1, 180],
+    ["bob", "deep-rock-galactic", 4, 120],
+    ["bob", "helldivers-2", 4, 60],
+    ["bob", "helldivers-2", 6, 150],
+    ["carol", "rocket-league", 0, 45],
+    ["carol", "rocket-league", 2, 130],
+    ["carol", "helldivers-2", 5, 200],
+    ["alice", "helldivers-2", 3, 75],
+  ];
+  for (const [name, slug, days, minutes] of WEEK) {
+    const played = { userId: ids[name], gameId: games[slug]!, platform: "steam" };
+    const at = ago(days * 1440 + 10);
+    await tx`insert into calltoarms.playtime_day ${tx({ ...played, day: at.toISOString().slice(0, 10), minutes })} on conflict do nothing`;
+    await tx`insert into calltoarms.user_game ${tx({ ...played, playtimeMinutes: minutes * 8, lastPlayedAt: at })} on conflict do nothing`;
+  }
+  await tx`insert into calltoarms.finished_game ${tx({
+    userId: ids.carol,
+    gameId: games["helldivers-2"]!,
+    finishedAt: ago(5 * 1440),
+  })} on conflict do nothing`;
+
   await tx`insert into calltoarms.presence ${tx({
     userId: ids.bob,
     source: "manual",

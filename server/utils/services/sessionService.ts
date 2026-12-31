@@ -200,6 +200,7 @@ async function toDTOs(viewerId: string, rows: SessionRow[]): Promise<SessionDTO[
             votes: { yes: count("yes"), maybe: count("maybe"), no: count("no") },
           };
         }),
+      createdAt: row.createdAt.toISOString(),
     };
   });
 }

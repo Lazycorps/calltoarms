@@ -9,7 +9,7 @@ const id = computed(() => String(route.params.id));
 const { data: call, error, refresh } = await useFetch<CallDTO>(() => `/api/calls/${id.value}`);
 if (error.value) throw createError({ statusCode: 404, fatal: true });
 useLiveRefresh(["call"], refresh, () => id.value);
-const planning = ref(false);
+const { plan } = useCompose();
 const coming = computed(() =>
   (call.value?.players ?? [])
     .filter((player) => player.response === "joining" || player.response === "soon")
@@ -67,7 +67,7 @@ useHead({ title: () => `${call.value?.game.name ?? ""} - Calltoarms` });
           variant="subtle"
           icon="i-lucide-calendar-plus"
           :label="$t('call.plan')"
-          @click="planning = true"
+          @click="plan({ game: call.game, friendIds: coming })"
         />
       </div>
       <section v-if="call.players.length">
@@ -82,6 +82,5 @@ useHead({ title: () => `${call.value?.game.name ?? ""} - Calltoarms` });
         </ul>
       </section>
     </div>
-    <SessionForm v-model:open="planning" :initial-game="call.game" :invitee-ids="coming" />
   </article>
 </template>

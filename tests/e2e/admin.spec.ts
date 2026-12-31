@@ -49,7 +49,7 @@ test("administration : compte PlayStation dédié, puis signalements", async ({ 
   await test.step("arrêt d'urgence", async () => {
     await admin.getByRole("button", { name: "Tout arrêter" }).click();
     await expect(admin.getByText("Arrêté", { exact: true })).toBeVisible();
-    await gina.goto("/u/gina/library?tab=games");
+    await gina.goto("/u/gina");
     await expect(gina.getByRole("article")).toHaveCount(2);
   });
 
@@ -77,7 +77,7 @@ test("administration : compte PlayStation dédié, puis signalements", async ({ 
     await expect(admin.getByRole("dialog")).toContainText("Signaler un message de");
     await admin.getByRole("button", { name: "Envoyer le signalement" }).click();
     await expect(admin.getByRole("dialog")).toBeHidden();
-    await admin.getByRole("tab", { name: "Réglages" }).click();
+    await admin.getByRole("button", { name: "Réglages" }).click();
     await admin.getByRole("button", { name: "Signaler la communauté" }).click();
     await admin.getByRole("button", { name: "Envoyer le signalement" }).click();
     await expect(admin.getByRole("dialog")).toBeHidden();
