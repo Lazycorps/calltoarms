@@ -10,10 +10,11 @@ interface SessionData {
   epoch?: number;
 }
 
-/** Aller-retour en cours vers Logto, Steam ou Microsoft */
+/** Aller-retour en cours vers Logto, Steam, Microsoft ou Blizzard */
 export interface FlowData {
   oidc?: OidcRequest;
   steam?: { state: string; userId: string };
+  battlenet?: { state: string; userId: string };
   xbox?: XboxRequest & { userId: string };
 }
 

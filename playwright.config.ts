@@ -34,6 +34,7 @@ export default defineConfig({
         IGDB_API_URL: `${MOCK}/igdb`,
         XBOX_MOCK_URL: MOCK,
         PSN_MOCK_URL: MOCK,
+        BATTLENET_MOCK_URL: MOCK,
       },
     },
   ],

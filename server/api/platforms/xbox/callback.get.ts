@@ -22,7 +22,7 @@ export default defineApi(async ({ event, user }) => {
       xbox,
       `${baseUrl()}/api/platforms/xbox/callback`,
     );
-    await linkAccount(user.id, "xbox", profile, credentials);
+    await linkAccount(user.id, "xbox", profile, { credentials });
   } catch (error) {
     if (error instanceof XboxLinkError) return await done(error.code);
     const code = (error as { data?: { code?: string } }).data?.code;

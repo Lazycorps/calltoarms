@@ -85,7 +85,7 @@ beforeEach(async () => {
   renewals = 0;
   alice = await createUser("alice");
   const profile = { externalId: "42", displayName: "Max", avatarUrl: null, profileUrl: null };
-  await platforms.linkAccount(alice, "xbox", profile, expired);
+  await platforms.linkAccount(alice, "xbox", profile, { credentials: expired });
 });
 afterEach(() => {
   vi.unstubAllGlobals();

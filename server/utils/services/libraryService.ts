@@ -38,6 +38,7 @@ import {
   toGameCard,
   toPlayerCard,
 } from "./visibilityService";
+import { listShownCharacters } from "./wowService";
 
 /** Bibliothèque toutes plateformes confondues ; l'accès est vérifié par l'appelant */
 export async function getLibrary(userId: string): Promise<LibraryEntry[]> {
@@ -143,6 +144,8 @@ async function getRecentPlaytime(
     .filter(
       (account) =>
         account.platform !== "steam" &&
+        // Blizzard ne donne aucun temps de jeu, même après la liaison
+        account.platform !== "battlenet" &&
         account.createdAt > since &&
         reported.some((row) => row.platform === account.platform && !row.recentMinutes),
     )
@@ -158,10 +161,11 @@ export async function getLibraryHub(viewerId: string, username: string): Promise
   const player = await findLibraryOwner(viewerId, { username });
   const isSelf = player.id === viewerId;
   const library = await getLibrary(player.id);
-  const [stats, days, recent, presence] = await Promise.all([
+  const [stats, days, recent, wow, presence] = await Promise.all([
     getLibraryStats(player.id, isSelf, library),
     getPlayDays(player, 30),
     getRecentPlaytime(player),
+    listShownCharacters(player.id),
     isSelf
       ? getOwnPresence(player.id)
       : getFriendsPresence(viewerId).then((all) => all.get(player.id) ?? null),
@@ -173,6 +177,7 @@ export async function getLibraryHub(viewerId: string, username: string): Promise
     library,
     stats,
     ...recent,
+    wow,
     days,
   };
 }

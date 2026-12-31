@@ -112,7 +112,7 @@ export async function fetchIgdbGames(ids: number[]): Promise<IgdbGame[]> {
 }
 
 /** Numéros IGDB des magasins (external_game_sources) */
-const STORES: Record<LinkedPlatform, number> = { steam: 1, xbox: 11, playstation: 36 };
+const STORES: Partial<Record<LinkedPlatform, number>> = { steam: 1, xbox: 11, playstation: 36 };
 /** Numéros IGDB des appareils (platforms) */
 const PC = 6;
 const DEVICES: Record<string, number> = {
@@ -130,6 +130,7 @@ const DEVICES: Record<string, number> = {
 const ANY_DEVICE: Partial<Record<LinkedPlatform, number[]>> = {
   xbox: [PC, 11, 12, 49, 169],
   playstation: [7, 8, 9, 38, 46, 48, 167],
+  battlenet: [PC],
 };
 
 function devicesOf(platform: LinkedPlatform, title: PlatformTitle): number[] {

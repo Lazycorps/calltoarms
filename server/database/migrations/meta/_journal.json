@@ -71,6 +71,20 @@
       "when": 1798624130620,
       "tag": "0009_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798727237847,
+      "tag": "0010_battlenet",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798728121552,
+      "tag": "0011_wow_forever",
+      "breakpoints": true
     }
   ]
 }

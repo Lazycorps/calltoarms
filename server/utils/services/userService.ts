@@ -9,6 +9,7 @@ import type { LogtoIdentity } from "../logto";
 import { publish } from "../realtime";
 import { handOverCommunities } from "./communityService";
 import { announcePresence, getFriendIds, getOwnPresence } from "./visibilityService";
+import { purgeCharacters } from "./wowService";
 
 const { user } = schema;
 const newFriendCode = () => randomBytes(9).toString("base64url");
@@ -152,6 +153,7 @@ export async function exportUserData(current: AuthUser) {
     communities,
     messages,
     reactions,
+    wowCharacters,
   ] = await Promise.all([
     pick(
       db
@@ -267,6 +269,7 @@ export async function exportUserData(current: AuthUser) {
         .orderBy(schema.message.id),
     ),
     pick(db.select().from(schema.messageReaction).where(eq(schema.messageReaction.userId, id))),
+    pick(db.select().from(schema.wowCharacter).where(eq(schema.wowCharacter.userId, id))),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -289,6 +292,7 @@ export async function exportUserData(current: AuthUser) {
     communities,
     messages,
     reactions,
+    wowCharacters,
   };
 }
 
@@ -323,6 +327,7 @@ export async function purgeOldData(): Promise<void> {
       and(lt(schema.report.handledAt, daysAgo(30)), sql`${schema.report.excerpt} is not null`),
     );
   await db.delete(schema.psnLink).where(lt(schema.psnLink.createdAt, daysAgo(1)));
+  await purgeCharacters();
   // Inscriptions jamais terminées
   await db.delete(user).where(and(isNull(user.username), lt(user.createdAt, daysAgo(30))));
 }

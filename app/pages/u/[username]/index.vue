@@ -123,6 +123,8 @@ useHead({
         </section>
       </div>
 
+      <WowCard v-if="hub.wow.length" :characters="hub.wow" />
+
       <div
         class="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]"
       >

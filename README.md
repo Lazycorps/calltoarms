@@ -46,6 +46,10 @@ Copier `.env.example` en `.env` et le remplir, puis `pnpm dev`.
 - **Xbox** : application Microsoft Entra, redirection de type « Web » (voir `.env.example`), et
   `PLATFORM_TOKEN_KEY` générée par `pnpm platform:key`. L'API n'est pas officielle : elle peut cesser
   de fonctionner, les données déjà lues restent affichées.
+- **Battle.net** : client créé sur community.developer.battle.net (voir `.env.example`), pour les
+  personnages World of Warcraft et WoW Forever (ce dernier par une API que Blizzard ne documente pas
+  encore). Service gratuit seulement. Blizzard impose de revérifier ses données
+  sous 30 jours et de les effacer quand un compte est délié ; l'application s'en charge.
 - **PlayStation** : un seul compte PSN gratuit, créé pour Calltoarms, lit ce que les joueurs montrent
   à tout le monde. Il faut `PLATFORM_TOKEN_KEY`. Se connecter sur playstation.com avec ce compte,
   puis suivre la section « Compte PlayStation » de la page Modération ; elle permet aussi d'essayer
@@ -77,7 +81,7 @@ pnpm build && pnpm test:e2e  # base calltoarms_mock, services simulés
 
 Jeux, temps de jeu et succès sont copiés dans PostgreSQL ; les écrans lisent cette copie. Une
 synchronisation ajoute et met à jour, elle n'efface jamais. Un joueur qui délie un compte choisit de
-garder ou d'effacer ce qui en vient.
+garder ou d'effacer ce qui en vient, sauf Battle.net, toujours effacé.
 
 Les plateformes ne donnent qu'un temps de jeu total : `playtime_day` note ce qui s'ajoute à chaque
 synchronisation. L'historique commence donc à la liaison du compte.

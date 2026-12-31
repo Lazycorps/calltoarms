@@ -10,9 +10,11 @@ import {
   userAchievementSet,
   user,
   userGame,
+  wowCharacter,
 } from "../../database/schema";
 import { dayIn } from "../../../shared/utils/time";
 import { availablePlatforms, connectorFor } from "../../platforms";
+import { wowLibrary } from "../../platforms/battlenet";
 import {
   type PlatformAccess,
   PlatformAuthError,
@@ -22,13 +24,14 @@ import {
   ServiceAccountError,
 } from "../../platforms/types";
 import { type XboxCredentials, XboxLinkError, renewXbox } from "../../platforms/xbox";
-import { db } from "../drizzle";
+import { type Tx, db } from "../drizzle";
 import { fail } from "../errors";
 import { enqueue } from "../jobs";
 import { seal, unseal } from "../secretBox";
 import { forgetFinished, resolveGames } from "./gameService";
 import { getPsnToken, isPsnReady, refusePsnToken } from "./psnAccountService";
 import { announceLibrary, announcePresence } from "./visibilityService";
+import { syncCharacters } from "./wowService";
 
 /** Au-delà, le temps ajouté ne peut plus être attribué à un jour précis */
 const MAX_GAP_MS = 3 * 86_400_000;
@@ -91,7 +94,14 @@ export async function linkAccount(
   userId: string,
   platform: LinkedPlatform,
   profile: Omit<PlatformProfile, "playing">,
-  credentials?: object,
+  {
+    credentials,
+    alongside,
+  }: {
+    credentials?: object;
+    /** Données à enregistrer avec le compte, avant la première synchronisation */
+    alongside?: (tx: Tx) => Promise<void>;
+  } = {},
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const [taken] = await tx
@@ -129,6 +139,7 @@ export async function linkAccount(
         target: [platformAccount.userId, platformAccount.platform],
         set: values,
       });
+    await alongside?.(tx);
   });
   await enqueue("platform-sync", { userId, platform });
 }
@@ -136,6 +147,7 @@ export async function linkAccount(
 /**
  * Délie le compte. `keep` : jeux, succès et parties restent affichés, figés ; sinon tout ce qui vient
  * de cette plateforme est effacé, sauf les ajouts manuels. Les jetons disparaissent dans les deux cas.
+ * Battle.net est toujours effacé : Blizzard l'exige dès que le compte est délié.
  */
 export async function unlinkPlatform(
   userId: string,
@@ -150,7 +162,7 @@ export async function unlinkPlatform(
       .delete(presence)
       .where(and(eq(presence.userId, userId), eq(presence.source, platform)));
     const played = and(eq(playActivity.userId, userId), eq(playActivity.source, platform));
-    if (keep) {
+    if (keep && platform !== "battlenet") {
       await tx
         .update(platformAccount)
         .set({ syncStatus: "unlinked", credentials: null })
@@ -162,6 +174,9 @@ export async function unlinkPlatform(
       return;
     }
     await tx.delete(platformAccount).where(mine);
+    if (platform === "battlenet") {
+      await tx.delete(wowCharacter).where(eq(wowCharacter.userId, userId));
+    }
     await tx.delete(userGame).where(isSynced(userId, platform));
     await forgetFinished(tx, userId);
     await tx.delete(playActivity).where(played);
@@ -256,7 +271,10 @@ export async function syncLibrary(userId: string, platform: LinkedPlatform): Pro
   try {
     const access = await getAccess(userId, platform);
     if (!access) return;
-    const library = await connector.fetchLibrary(access);
+    const library =
+      platform === "battlenet"
+        ? wowLibrary(await syncCharacters(userId))
+        : await connector.fetchLibrary(access);
     if (library?.length) await saveLibrary(userId, platform, library);
     await db
       .update(platformAccount)
@@ -414,12 +432,16 @@ async function recordPlaytime(
     });
 }
 
-/** Tâche quotidienne : resynchronise les joueurs venus dans le mois */
+/**
+ * Tâche quotidienne : resynchronise les joueurs venus dans le mois. Les fiches de Blizzard doivent
+ * être revérifiées sous 30 jours, même si le joueur ne vient plus.
+ */
 export async function schedulePlatformSyncs(): Promise<void> {
   const rows = await db.execute<{ userId: string; platform: LinkedPlatform }>(sql`
     select a."userId", a."platform"
     from ${platformAccount} a join "calltoarms"."user" u on u."id" = a."userId"
     where a."syncStatus" not in ('unlinked', 'reconnect') and u."suspendedAt" is null
-      and u."lastSeenAt" > now() - interval '30 days'`);
+      and (u."lastSeenAt" > now() - interval '30 days'
+        or (a."platform" = 'battlenet' and a."lastSyncAt" < now() - interval '20 days'))`);
   for (const { userId, platform } of rows) await enqueue("platform-sync", { userId, platform });
 }

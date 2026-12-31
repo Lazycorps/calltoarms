@@ -8,6 +8,7 @@ import {
   type PlatformAccountDTO,
   type PlayerCard,
   type PsnLinkDTO,
+  type WowCharacterDTO,
 } from "#shared/types/api";
 const { t, te } = useI18n();
 const route = useRoute();
@@ -30,6 +31,7 @@ const { data: platforms, refresh } = useLazyFetch<{
   available: LinkedPlatform[];
   accounts: PlatformAccountDTO[];
   psnLink: PsnLinkDTO | null;
+  wowCharacters: WowCharacterDTO[];
 }>("/api/platforms");
 /** Plateformes proposées sur ce serveur, et celles dont le joueur a des données */
 const cards = computed(() =>
@@ -127,6 +129,7 @@ useHead({ title: () => `${t("settings.title")} - Calltoarms` });
         :key="card.platform"
         v-bind="card"
         :psn-link="platforms?.psnLink ?? null"
+        :wow-characters="platforms?.wowCharacters ?? []"
         @changed="refresh"
       />
       <p v-if="platforms && !cards.length" class="text-muted">

@@ -31,6 +31,13 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
         chiffrée ; ton mot de passe ne passe jamais par Calltoarms. Pour PlayStation, seulement ton
         pseudo : un compte de Calltoarms lit ce que ton profil PSN montre à tout le monde.
       </li>
+      <li>
+        Si tu relies Battle.net : identifiant de compte, BattleTag et personnages World of Warcraft
+        et WoW Forever (nom, royaume, niveau, classe, guilde, équipement, cote et dernière
+        connexion). Ils sont revérifiés chez Blizzard au moins tous les 30 jours, sinon effacés, et
+        supprimés dès que tu délies le compte. Blizzard fournit ces données en l'état, sans
+        garantie.
+      </li>
       <li>Les jeux que tu ajoutes à la main ou marques comme terminés.</li>
       <li>Si tu actives les notifications : l'adresse technique fournie par ton navigateur.</li>
     </ul>
@@ -58,10 +65,11 @@ useSeoMeta({ title: "Confidentialité - Calltoarms" });
     </p>
     <h2>Services extérieurs</h2>
     <p>
-      Steam (Valve), PlayStation (Sony) et Xbox (Microsoft) fournissent les données de jeu, IGDB
-      (Twitch) les fiches et images de jeux, que ton navigateur télécharge directement. Les
-      notifications passent par le service de ton navigateur (Google, Mozilla, Apple ou Microsoft).
-      Calltoarms n'est ni affilié à Valve, à Sony ou à Microsoft, ni approuvé par eux.
+      Steam (Valve), PlayStation (Sony), Xbox (Microsoft) et Battle.net (Blizzard Entertainment)
+      fournissent les données de jeu et les portraits de personnages, IGDB (Twitch) les fiches et
+      images de jeux, que ton navigateur télécharge directement. Les notifications passent par le
+      service de ton navigateur (Google, Mozilla, Apple ou Microsoft). Calltoarms n'est ni affilié à
+      Valve, à Sony, à Microsoft ou à Blizzard, ni approuvé par eux.
     </p>
     <h2>Durée de conservation</h2>
     <ul>

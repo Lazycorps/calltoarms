@@ -123,7 +123,10 @@ const visible = computed(() => {
           :query="compareWith ? { with: compareWith } : undefined"
         >
           <p class="flex items-center gap-1.5 text-sm text-muted">
-            <span>{{ $t("games.playtimeShort", { h: hours(game.playtimeMinutes) }) }}</span>
+            <!-- Joué, mais sans temps connu : ne pas annoncer 0 h -->
+            <span v-if="game.playtimeMinutes || !game.lastPlayedAt">{{
+              $t("games.playtimeShort", { h: hours(game.playtimeMinutes) })
+            }}</span>
             <UIcon
               v-for="copy in game.copies"
               :key="copy.platform"

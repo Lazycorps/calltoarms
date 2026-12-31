@@ -413,6 +413,7 @@ const PLATFORM_LABELS: Record<LinkedPlatform, string> = {
   steam: "PC",
   xbox: "Xbox",
   playstation: "PlayStation",
+  battlenet: "PC",
 };
 
 /** Rapproche par identifiant de magasin, puis par nom exact s'il ne désigne qu'un seul jeu */

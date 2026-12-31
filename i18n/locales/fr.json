@@ -409,6 +409,8 @@
     "deleteConfirm": "Recopie ton pseudo ({name}) pour confirmer.",
     "xboxIntro": "Xbox donne le jeu que tu lances, tes jeux joués, ton temps de jeu et tes succès. Calltoarms les enregistre avec ton gamertag et une autorisation chiffrée pour les mettre à jour.",
     "xboxPublic": "Tu te connectes chez Microsoft : ton mot de passe ne passe jamais par Calltoarms.",
+    "battlenetIntro": "Battle.net donne tes personnages World of Warcraft et WoW Forever. Calltoarms les enregistre avec ton BattleTag et montre ceux que tu choisis sur ton profil. Blizzard ne donne pas le temps de jeu.",
+    "battlenetPublic": "Tu te connectes chez Blizzard : ton mot de passe ne passe jamais par Calltoarms.",
     "reconnect": "Reconnecter {name}",
     "unlinkTitle": "Délier {name}",
     "unlinkCounts": "{games} jeux et {achievements} succès sont enregistrés.",
@@ -431,7 +433,9 @@
       "no_profile": "Ce compte Microsoft n'a pas de profil Xbox.",
       "child": "Ce compte enfant a besoin de l'accord d'un parent sur Xbox.",
       "country": "Xbox Live n'est pas disponible dans ton pays.",
-      "refused": "Xbox Live a refusé la connexion."
+      "refused": "Xbox Live a refusé la connexion.",
+      "no_character": "Aucun personnage World of Warcraft de niveau 10 ou plus sur ce compte.",
+      "wow_denied": "Sur la page de Blizzard, autorise l'accès à ton profil World of Warcraft."
     },
     "playstationIntro": "PlayStation donne tes jeux joués, ton temps de jeu et tes trophées. Seul ton pseudo PSN est demandé, jamais ton mot de passe.",
     "playstationPublic": "Dans les réglages de confidentialité PSN, « Historique de jeu » et « Trophées » doivent être visibles par tout le monde.",
@@ -627,6 +631,23 @@
     "you": "Toi",
     "common": "Jeux en commun ({n})",
     "withFriend": "Me comparer à {name}"
+  },
+  "wow": {
+    "title": "World of Warcraft",
+    "level": "Niveau {n}",
+    "guild": "guilde {name}",
+    "itemLevel": "niveau d'objet",
+    "mythicRating": "cote mythique+",
+    "achievementPoints": "points de haut fait",
+    "lastLogin": "Dernière connexion {date}",
+    "armory": "Voir dans l'Armurerie",
+    "armoryOf": "Voir dans l'Armurerie : {name}",
+    "shown": "Personnages montrés sur mon profil",
+    "shownHelp": "{n} au maximum. Sans choix, ton meilleur personnage de chaque jeu est montré.",
+    "refresh": "Chercher de nouveaux personnages",
+    "choiceForever": "{name}, Forever, niveau {level}",
+    "choice": "{name}, {realm}, niveau {level}",
+    "count": "Aucun personnage | {n} personnage | {n} personnages"
   },
   "hub": {
     "profile": "Voir le profil",

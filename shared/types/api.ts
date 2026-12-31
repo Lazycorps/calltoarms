@@ -1,9 +1,43 @@
 /** Plateformes qu'un compte peut relier */
-export const LINKED_PLATFORMS = ["steam", "playstation", "xbox"] as const;
+export const LINKED_PLATFORMS = ["steam", "playstation", "xbox", "battlenet"] as const;
 export type LinkedPlatform = (typeof LINKED_PLATFORMS)[number];
 /** Les autres n'existent qu'en ajout manuel */
 export const PLATFORMS = [...LINKED_PLATFORMS, "nintendo", "epic", "gog", "other"] as const;
 export type Platform = (typeof PLATFORMS)[number];
+
+export const WOW_REGIONS = ["eu", "us", "kr", "tw"] as const;
+export type WowRegion = (typeof WOW_REGIONS)[number];
+
+/** `forever` : jeu à part, avec un nom de famille et un type de serveur au lieu d'un royaume */
+export const WOW_GAMES = ["retail", "forever"] as const;
+export type WowGame = (typeof WOW_GAMES)[number];
+/** Personnages montrés sur un profil, au plus */
+export const MAX_WOW_SHOWN = 6;
+
+/** Personnage de World of Warcraft ; null : Blizzard ne le donne pas, ou pas encore lu */
+export interface WowCharacterDTO {
+  game: WowGame;
+  region: WowRegion;
+  characterId: number;
+  name: string;
+  realm: string;
+  level: number;
+  className: string | null;
+  race: string | null;
+  faction: string | null;
+  spec: string | null;
+  guild: string | null;
+  itemLevel: number | null;
+  achievementPoints: number | null;
+  /** Page du personnage dans l'Armurerie de Blizzard */
+  armoryUrl: string;
+  /** Montré sur le profil */
+  shown: boolean;
+  /** Portrait et cote : lus pour les seuls personnages montrés */
+  mythicRating: number | null;
+  avatarUrl: string | null;
+  lastLoginAt: string | null;
+}
 
 export type NotificationType =
   | "friend_request"
@@ -317,6 +351,8 @@ export interface LibraryHubDTO {
   recentMinutes: number;
   /** Premier jour mesuré, si une plateforme jouée récemment est reliée depuis moins longtemps */
   recentSince: string | null;
+  /** Personnages montrés, si Battle.net est relié */
+  wow: WowCharacterDTO[];
   days: PlayDay[];
 }
 

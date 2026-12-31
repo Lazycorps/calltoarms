@@ -23,6 +23,8 @@ import {
   type NotificationData,
   type NotificationType,
   PLATFORMS,
+  WOW_GAMES,
+  WOW_REGIONS,
 } from "../../shared/types/api";
 
 export const calltoarms = pgSchema("calltoarms");
@@ -230,6 +232,35 @@ export const platformAccount = calltoarms.table(
     uniqueIndex("platform_account_user").on(t.userId, t.platform),
     index("platform_account_presence").on(t.platform, t.nextPresenceAt),
   ],
+);
+
+/** Personnages WoW d'un compte Battle.net, effacés s'ils ne sont pas revérifiés sous 30 jours */
+export const wowCharacter = calltoarms.table(
+  "wow_character",
+  {
+    userId: userRef(),
+    game: text({ enum: WOW_GAMES }).default("retail").notNull(),
+    region: text({ enum: WOW_REGIONS }).notNull(),
+    characterId: bigint({ mode: "number" }).notNull(),
+    name: text().notNull(),
+    realm: text().notNull(),
+    realmSlug: text().notNull(),
+    level: integer().notNull(),
+    className: text(),
+    race: text(),
+    faction: text(),
+    spec: text(),
+    guild: text(),
+    itemLevel: integer(),
+    achievementPoints: integer(),
+    mythicRating: real(),
+    avatarUrl: text(),
+    lastLoginAt: at(),
+    /** Choisi par le joueur pour son profil ; aucun choisi : les meilleurs sont montrés */
+    chosen: boolean().default(false).notNull(),
+    syncedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.game, t.region, t.characterId] })],
 );
 
 export const userGame = calltoarms.table(

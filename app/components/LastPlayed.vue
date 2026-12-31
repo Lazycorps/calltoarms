@@ -35,7 +35,9 @@ const join = () =>
       <h2 class="text-3xl leading-none font-semibold sm:text-4xl">
         <NuxtLink :to="link" class="hover:underline">{{ entry.name }}</NuxtLink>
       </h2>
-      <p>{{ $t("games.playtime", { h: hours(entry.playtimeMinutes) }) }}</p>
+      <p v-if="entry.playtimeMinutes">
+        {{ $t("games.playtime", { h: hours(entry.playtimeMinutes) }) }}
+      </p>
       <AchievementBar
         v-if="entry.achievements"
         class="max-w-xl"

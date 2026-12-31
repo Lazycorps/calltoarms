@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { LinkedPlatform, PlatformAccountDTO, PsnLinkDTO } from "#shared/types/api";
+import type {
+  LinkedPlatform,
+  PlatformAccountDTO,
+  PsnLinkDTO,
+  WowCharacterDTO,
+} from "#shared/types/api";
 import { UnlinkDialog } from "#components";
 const props = defineProps<{
   platform: LinkedPlatform;
@@ -7,6 +12,8 @@ const props = defineProps<{
   available: boolean;
   /** Liaison PlayStation commencée */
   psnLink: PsnLinkDTO | null;
+  /** Personnages du compte Battle.net */
+  wowCharacters: WowCharacterDTO[];
 }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useI18n();
@@ -28,6 +35,8 @@ const call = (path: string, options: { method: "POST" | "DELETE"; body?: object 
   });
 const sync = () => call("/sync", { method: "POST" });
 async function unlink() {
+  // Blizzard interdit de garder les données d'un compte délié : pas de choix à proposer
+  if (props.platform === "battlenet") return await erase();
   let choice: "keep" | "erase" | null = "erase";
   if (hasData.value) {
     const dialog = overlay.create(UnlinkDialog, {
@@ -69,10 +78,18 @@ async function erase() {
         :description="$t(`settings.${platform}Public`)"
       />
       <p v-else-if="status === 'error'" class="text-error">{{ $t("settings.syncError") }}</p>
-      <p v-if="account.lastSyncAt && status !== 'pending'" class="text-muted">
+      <p v-if="platform === 'battlenet'" class="text-muted">
+        {{ $t("wow.count", { n: wowCharacters.length }, wowCharacters.length) }}
+      </p>
+      <p v-else-if="account.lastSyncAt && status !== 'pending'" class="text-muted">
         {{ $t("settings.synced", { n: account.games, date: ago(account.lastSyncAt) }) }}
         {{ $t("settings.syncedAchievements", { n: account.achievements }) }}
       </p>
+      <WowPicker
+        v-if="platform === 'battlenet' && active && wowCharacters.length > 1"
+        :characters="wowCharacters"
+        @changed="emit('changed')"
+      />
       <PsnLinkForm
         v-if="platform === 'playstation' && !active && available"
         :pending="psnLink"
@@ -88,7 +105,16 @@ async function erase() {
           @click="sync"
         />
         <UButton
-          v-else-if="available && platform !== 'playstation'"
+          v-if="available && platform === 'battlenet' && active"
+          external
+          color="neutral"
+          variant="subtle"
+          to="/api/platforms/battlenet/link"
+          :icon="platformIcon(platform)"
+          :label="$t('wow.refresh')"
+        />
+        <UButton
+          v-if="!active && available && platform !== 'playstation'"
           external
           :to="`/api/platforms/${platform}/link`"
           :icon="platformIcon(platform)"

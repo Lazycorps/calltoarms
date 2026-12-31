@@ -1,4 +1,4 @@
-// Simule Logto, Steam, Xbox, PlayStation et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
+// Simule Logto, Steam, Xbox, Battle.net, PlayStation et IGDB en local : aucun compte ni clé nécessaires. Jamais en production.
 import { createHash, randomUUID } from "node:crypto";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
@@ -8,7 +8,19 @@ const ORIGIN = `http://localhost:${PORT}`;
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "mock", alg: "RS256", use: "sig" };
 
-const USERS = ["alice", "bob", "carol", "dave", "erin", "frank", "gina", "hana", "ivan", "admin"];
+const USERS = [
+  "alice",
+  "bob",
+  "carol",
+  "dave",
+  "erin",
+  "frank",
+  "gina",
+  "hana",
+  "ivan",
+  "jade",
+  "admin",
+];
 const STEAM: Record<string, string> = {
   alice: "76561190000000001",
   bob: "76561190000000002",
@@ -35,6 +47,8 @@ const GAMES: MockGame[] = [
   { id: 8, name: "Mario Kart World", year: 2025, max: 24, modes: [1, 2] },
   { id: 9, name: "Monster Hunter Wilds", steam: 2246340, year: 2025, max: 4, modes: [1, 3] },
   { id: 10, name: "Splatoon 3", year: 2022, max: 8, modes: [1, 2] },
+  { id: 11, name: "World of Warcraft", year: 2004, modes: [2] },
+  { id: 12, name: "World of Warcraft: Forever", year: 2026, modes: [2] },
 ];
 const LIBRARIES: Record<string, [appid: number, minutes: number][]> = {
   [STEAM.alice!]: [
@@ -64,6 +78,12 @@ const XBOX_TITLES = [
   { titleId: "1", name: "Sea of Thieves", devices: ["PC", "XboxSeries"], minutes: 1500 },
   { titleId: "2", name: "Hollow Knight", devices: ["Xbox360"], minutes: null },
   { titleId: "3", name: "Jeu d'un autre magasin", devices: ["Win32"], minutes: null },
+];
+/** Personnages WoW simulés, les mêmes pour tous, en Europe seulement */
+const WOW_CHARACTERS = [
+  { id: 101, name: "Thrall", level: 80, class: "Chaman", itemLevel: 489 },
+  { id: 102, name: "Élune", level: 72, class: "Druide", itemLevel: 402 },
+  { id: 103, name: "Banque", level: 1, class: "Guerrier", itemLevel: 5 },
 ];
 /** « À propos » de chaque profil PSN simulé, modifiable par /control/psn-about */
 const psnAbout = new Map<string, string>();
@@ -327,6 +347,52 @@ createServer(async (request, response) => {
           },
         ],
       });
+    // ---- Battle.net et World of Warcraft
+    case "/oauth.battle.net/authorize": {
+      if (!as) return choose(response, "Battle.net simulé", USERS, url);
+      const code = randomUUID();
+      codes.set(code, { user: as, nonce: "", challenge: "" });
+      const target = new URL(query.get("redirect_uri")!);
+      target.searchParams.set("code", code);
+      target.searchParams.set("state", query.get("state")!);
+      return redirect(response, target.toString());
+    }
+    case "/oauth.battle.net/token": {
+      const form = new URLSearchParams(body);
+      if (form.get("grant_type") === "client_credentials")
+        return json(response, { access_token: "app", expires_in: 86_399 });
+      const code = codes.get(form.get("code") ?? "");
+      codes.delete(form.get("code") ?? "");
+      if (!code) return response.writeHead(400).end();
+      return json(response, {
+        access_token: code.user,
+        expires_in: 86_399,
+        scope: "openid wow.profile",
+      });
+    }
+    case "/oauth.battle.net/userinfo": {
+      const name = request.headers.authorization?.split(" ")[1] ?? "";
+      return json(response, { id: 1000 + USERS.indexOf(name), battletag: `${name}#1234` });
+    }
+    case "/eu.api.blizzard.com/profile/user/wow":
+      if (query.get("namespace") === "profile-forever-eu")
+        return json(response, {
+          wow_accounts: [
+            { characters: [{ id: 101, name: "Daxan", surname: "Ventfurie", level: 60 }] },
+          ],
+        });
+      return json(response, {
+        wow_accounts: [
+          {
+            characters: WOW_CHARACTERS.map(({ id, name, level }) => ({
+              id,
+              name,
+              level,
+              realm: { name: "Hyjal", slug: "hyjal" },
+            })),
+          },
+        ],
+      });
     // ---- PlayStation Network, un seul compte dédié
     case "/ca.account.sony.com/api/authz/v3/oauth/authorize":
       return redirect(
@@ -395,6 +461,62 @@ createServer(async (request, response) => {
         GAMES.slice(0, 7).map((game) => ({ game_id: game.id, value: 100 - game.id })),
       );
     default: {
+      const wow = /^\/eu\.api\.blizzard\.com\/profile\/wow\/character\/hyjal\/([^/]+)(\/.+)?$/.exec(
+        url.pathname,
+      );
+      const forever =
+        /^\/eu\.api\.blizzard\.com\/profile\/wow\/character\/daxan-ventfurie(\/.+)?$/.exec(
+          url.pathname,
+        );
+      if (forever && query.get("namespace") === "profile-forever-eu") {
+        if (forever[1] === "/status") return json(response, { id: 101, is_valid: true });
+        if (forever[1] === "/specializations")
+          return json(response, {
+            specialization_groups: [
+              {
+                is_active: true,
+                specializations: [
+                  { specialization: { name: "Restauration" }, talents: [{ talent_rank: 2 }] },
+                  { specialization: { name: "Amélioration" }, talents: [{ talent_rank: 5 }] },
+                ],
+              },
+            ],
+          });
+        if (forever[1]) return json(response, {});
+        return json(response, {
+          id: 101,
+          name: "Daxan",
+          surname: "Ventfurie",
+          level: 60,
+          ruleset: { name: "Normal" },
+          character_class: { name: "Chaman" },
+          race: { name: "Tauren" },
+          achievement_points: 320,
+          last_login_timestamp: Date.now() - 7_200_000,
+        });
+      }
+      if (wow) {
+        const name = decodeURIComponent(wow[1]!);
+        const character = WOW_CHARACTERS.find((item) => item.name.toLowerCase() === name);
+        if (!character) return response.writeHead(404).end();
+        if (wow[2] === "/status") return json(response, { id: character.id, is_valid: true });
+        if (wow[2] === "/character-media") return json(response, { assets: [] });
+        if (wow[2] === "/mythic-keystone-profile")
+          return json(response, { current_mythic_rating: { rating: 2451.3 } });
+        return json(response, {
+          id: character.id,
+          name: character.name,
+          level: character.level,
+          realm: { name: "Hyjal" },
+          character_class: { name: character.class },
+          race: { name: "Orc" },
+          faction: { name: "Horde" },
+          guild: { name: "Les Veilleurs" },
+          equipped_item_level: character.itemLevel,
+          achievement_points: 18_450,
+          last_login_timestamp: Date.now() - 86_400_000,
+        });
+      }
       const profile = /\/userProfile\/v1\/users\/([^/]+)\/profile2$/.exec(url.pathname)?.[1];
       if (profile === "me")
         return json(response, { profile: { accountId: "psn-bot", onlineId: "CalltoarmsBot" } });
