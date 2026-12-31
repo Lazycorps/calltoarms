@@ -1,6 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
-import { call, notification, playActivity, user, userGame } from "../../server/database/schema";
+import {
+  call,
+  game,
+  gameTrend,
+  notification,
+  playActivity,
+  user,
+  userGame,
+} from "../../server/database/schema";
 import { runMigrations } from "../../server/utils/databaseMigrations";
 import { consumeBudget } from "../../server/utils/apiBudget";
 import { db, sqlClient } from "../../server/utils/drizzle";
@@ -270,6 +278,20 @@ describe("jeux", () => {
     expect(await games.computeTrends()).toBe(2);
     expect(await games.computeTrends()).toBe(2);
     expect(await games.getTrending()).toHaveLength(2);
+  });
+  it("les tendances placent les jeux solo après les autres", async () => {
+    const solo = await createGame("Solo");
+    const multi = await createGame("Multi");
+    await db.update(game).set({ multiplayer: false }).where(eq(game.id, solo));
+    await db.update(game).set({ multiplayer: true }).where(eq(game.id, multi));
+    await db.insert(gameTrend).values([
+      { gameId: solo, rank: 1, score: 3 },
+      { gameId: multi, rank: 2, score: 2 },
+      { gameId, rank: 3, score: 1 },
+    ]);
+    const ids = (await games.getTrending()).map((item) => item.id);
+    expect(ids).toEqual([multi, gameId, solo]);
+    expect((await games.getTrending(2)).map((item) => item.id)).toEqual([multi, gameId]);
   });
 });
 

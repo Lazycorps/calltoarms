@@ -195,12 +195,13 @@ export async function searchGames(viewerId: string, text: string): Promise<GameC
   return await toChoices(viewerId, [...merged.values()].slice(0, 30));
 }
 
+/** Jeux à plusieurs d'abord, ou de mode inconnu : on n'appelle guère ses amis pour un jeu solo */
 async function trendingRows(limit: number): Promise<GameRow[]> {
   const rows = await db
     .select({ game })
     .from(gameTrend)
     .innerJoin(game, eq(game.id, gameTrend.gameId))
-    .orderBy(gameTrend.rank)
+    .orderBy(sql`${game.multiplayer} is false`, gameTrend.rank)
     .limit(limit);
   return rows.map((row) => row.game);
 }
