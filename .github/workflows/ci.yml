@@ -24,7 +24,8 @@ jobs:
       - name: PostgreSQL
         run: |
           docker compose up -d
-          until docker compose exec -T db pg_isready -U calltoarms; do sleep 1; done
+          # Par TCP : au premier lancement, un serveur provisoire répond déjà sur le socket, puis s'arrête
+          until docker compose exec -T db pg_isready -h 127.0.0.1 -U calltoarms; do sleep 1; done
           for db in calltoarms_test calltoarms_mock; do
             docker compose exec -T db createdb -U calltoarms $db
           done
