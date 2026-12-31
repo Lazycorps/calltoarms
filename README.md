@@ -88,16 +88,31 @@ synchronisation. L'historique commence donc à la liaison du compte.
 
 ## Déployer sur Coolify
 
-1. Une base PostgreSQL. Ne pas passer par un pooler en mode transaction (`LISTEN` en dépend).
+1. Une base PostgreSQL, sur un serveur existant ou non, avec son propre utilisateur. Les droits
+   d'administration ne sont pas nécessaires :
+
+   ```sql
+   create role calltoarms login password '<openssl rand -hex 24>';
+   create database calltoarms owner calltoarms;
+   ```
+
+   `DATABASE_URL=postgres://calltoarms:<mot de passe>@<hôte interne Coolify>:5432/calltoarms`. Ne pas
+   passer par un pooler en mode transaction (`LISTEN` en dépend).
+
 2. Deux applications à partir de ce dépôt (build pack Dockerfile), avec les mêmes variables :
    - `APP_ROLE=web`, avec le domaine, port 3000 ; une seule instance ;
    - `APP_ROLE=worker`, sans domaine ; une seule instance.
+
+   Les variables sont décrites dans `.env.example`. Aucune n'est utile au build : décocher
+   « Build Variable » pour les secrets. Ne pas définir `INSECURE_COOKIES`.
+
 3. Les migrations s'appliquent au démarrage.
 
 ### Sauvegardes
 
 Dans Coolify, ouvrir la base PostgreSQL, onglet « Backups » : une sauvegarde quotidienne vers un
-stockage S3 extérieur au serveur. Pour restaurer, dans une base vide, application arrêtée :
+stockage S3 extérieur au serveur. Sur un serveur partagé, ajouter `calltoarms` à la liste des bases à
+sauvegarder. Pour restaurer, dans une base vide, application arrêtée :
 
 ```bash
 pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" sauvegarde.dmp
